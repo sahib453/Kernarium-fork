@@ -166,9 +166,9 @@ public struct RootState: Equatable, Codable, Sendable {
     public var appInstall: AppInstall?
 
     /// The last start with root found the Magisk app absent and
-    /// `RootInstallRule` kept it out: the person removed it, or hid it with
-    /// Magisk's own "Hide the Magisk app", or removed Magisk's environment with
-    /// its Uninstall. Home then offers to put the app back. An install, a
+    /// `RootInstallRule` kept it out: the person removed it, or hid it under
+    /// another package name with a Magisk before v31.1, or removed Magisk's
+    /// environment with its Uninstall. Home then offers to put the app back. An install, a
     /// start that finds the app, a change of the switch and a replaced data
     /// disk clear it.
     public var appAbsentKept = false

@@ -22,7 +22,7 @@ public enum RootAppStep {
         /// Nothing was installed: the app is there.
         case appPresent
         /// The guest said the app is absent and `RootInstallRule` kept it out
-        /// (the person removed it, or hid it with Magisk): nothing was
+        /// (the person removed it, or hid it with a Magisk before v31.1): nothing was
         /// installed, and Home offers to put it back (`RootState.appAbsentKept`).
         case absentKept
         /// The app was put in; the state records it.

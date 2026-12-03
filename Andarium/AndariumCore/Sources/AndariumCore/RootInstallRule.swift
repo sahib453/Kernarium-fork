@@ -9,7 +9,8 @@ public enum RootInstallRule {
     public enum Policy: Sendable {
         /// An absent app is installed once in a period of root being on; a
         /// person who removed it keeps it removed until root is turned off and
-        /// on again. Magisk's own "Hide the Magisk app" is respected too.
+        /// on again. An app hidden under another package name by a Magisk
+        /// before v31.1 counts as removed.
         case oncePerOnPeriod
         /// At every start with root, whenever the app is absent.
         case everyRootedBoot

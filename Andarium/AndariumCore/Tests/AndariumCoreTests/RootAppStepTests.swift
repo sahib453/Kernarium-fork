@@ -98,7 +98,8 @@ struct RootAppStepTests {
     }
 
     @Test func aHiddenAppIsNeitherInstalledAgainNorOpenedWithinThePeriod() async {
-        // "Hide the Magisk app" renames the package: the exact package is absent, and the period's record says it was put in.
+        // A Magisk before v31.1 could hide its app under another package name: the exact package is absent, and the
+        // period's record says it was put in.
         var state = rooted
         state.appVersionCode = 31_100
         let guest = MagiskGuest(.init(presence: "package:com.example.hidden versionCode:31100\n"))
