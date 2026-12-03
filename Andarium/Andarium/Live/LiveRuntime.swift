@@ -902,10 +902,18 @@ final class LiveRuntime: RuntimeDriver {
         let bootMode: UInt32 = run.mode == .recovery ? 2 : 1
         // Root: the release's Magisk ramdisk for every normal boot of this run;
         // the model decided it before the start and wrote it with the guest.
-        let rootBoot = run.mode == .normal && run.guest.root.startRooted && rootRelease != nil
+        // A device identity of this guest's own: its root ramdisk adds the
+        // values to the release's Magisk ramdisk (`IdentityRamdisk`), so the
+        // start boots with Magisk even with root off; the Magisk app is
+        // installed only for root.
+        let identityRamdiskPath = Self.identityRamdisk(
+            normal: run.mode == .normal, release: rootRelease != nil,
+            releaseDirectory: storage.releaseDirectory, guestDirectory: storage.locations.directory)
+        let rootBoot = run.mode == .normal && rootRelease != nil
+            && (run.guest.root.startRooted || identityRamdiskPath != nil)
         // The person's safe start: the run's first boot asks Android for safe mode,
         // and the runtime adds the argument to that boot alone.
-        let safeBoot = rootBoot && run.guest.root.startSafe
+        let safeBoot = rootBoot && run.guest.root.startRooted && run.guest.root.startSafe
         let memoryMiB = UInt32(run.guest.memoryMiB)
         runMemoryMiB = run.guest.memoryMiB
         let processorCount = UInt32(run.guest.cores)
@@ -963,7 +971,7 @@ final class LiveRuntime: RuntimeDriver {
                 processorCount: processorCount, adbKeyLine: adbKeyLine, timeZone: timeZone,
                 sessionRecordPath: sessionRecordPath, hostFeatures: hostFeatures, cameraMode: cameraMode,
                 cameraPath: cameraPath, extras: extras, rootBoot: rootBoot,
-                safeBoot: safeBoot, edgesValue: edgesTold?.value
+                safeBoot: safeBoot, edgesValue: edgesTold?.value, rootRamdiskPath: identityRamdiskPath
             )
             stop.end()
             Task { @MainActor in self.finished(result: result) }
@@ -977,11 +985,13 @@ final class LiveRuntime: RuntimeDriver {
         width: UInt32, height: UInt32, dotsPerInch: UInt32, memoryMiB: UInt32,
         processorCount: UInt32, adbKeyLine: String?, timeZone: String?, sessionRecordPath: String?,
         hostFeatures: UInt32, cameraMode: UInt32, cameraPath: String?, extras: StartExtras, rootBoot: Bool,
-        safeBoot: Bool, edgesValue: String?
+        safeBoot: Bool, edgesValue: String?, rootRamdiskPath: String?
     ) -> Int32 {
         // The text lives until the run returns, which is as long as the runtime reads the request.
         let edgesText = edgesValue.flatMap { strdup($0) }
         defer { free(edgesText) }
+        let rootRamdiskText = rootRamdiskPath.flatMap { strdup($0) }
+        defer { free(rootRamdiskText) }
         return dataDiskPath.withCString { dataDisk in
             releasePath.withCString { release in
                 withOptionalCString(adbKeyLine) { adbKey in
@@ -1031,12 +1041,39 @@ final class LiveRuntime: RuntimeDriver {
                                 request.android_safe_mode = safeBoot ? 1 : 0
                                 // The shape of the screen's edges the run's first boot is told (API 53), or none.
                                 request.android_display_edges = UnsafePointer(edgesText)
+                                // This guest's own root ramdisk, with its device identity (API 58), or none.
+                                request.android_root_ramdisk = UnsafePointer(rootRamdiskText)
                                 return withUnsafePointer(to: &request) { kernarium_runtime_loader_run(view, $0) }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    /// Writes this guest's root ramdisk when it has a device identity and the
+    /// boot can carry it (a normal boot of a release with root), and returns
+    /// its path; nil boots as before. A failure is said and starts without it.
+    private nonisolated static func identityRamdisk(
+        normal: Bool, release: Bool, releaseDirectory: URL, guestDirectory: URL
+    ) -> String? {
+        let identity = DeviceIdentity.load(from: guestDirectory)
+        let stale = guestDirectory.appendingPathComponent(IdentityRamdisk.fileName)
+        guard !identity.isEmpty else {
+            try? FileManager.default.removeItem(at: stale)
+            return nil
+        }
+        guard normal, release else { return nil }
+        do {
+            let url = try IdentityRamdisk.prepare(
+                identity: identity, rootImage: releaseDirectory.appendingPathComponent(RootRelease.bootImage),
+                directory: guestDirectory)
+            print("Andarium: device identity: \(identity.model.isEmpty ? DeviceIdentity.stock.model : identity.model)")
+            return url.path
+        } catch {
+            print("Andarium: the device identity is not applied: \(error.localizedDescription)")
+            return nil
         }
     }
 

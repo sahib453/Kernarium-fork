@@ -243,6 +243,7 @@ struct HomeView: View {
     private var guestSections: some View {
         CapabilitiesSection()
         RootSection()
+        DeviceIdentitySection()
         BackupSection()
     }
 

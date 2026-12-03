@@ -2725,9 +2725,12 @@ int runtimeRun(
                         stderr);
                     return -UML_EMULATOR_INVALID_ARGUMENT;
                 }
-                std::fputs(
-                    "Kernarium: Android boots the release's root ramdisk\n",
-                    stderr);
+                const auto ramdisk = kernarium::androidroot::rootRamdisk(*boot);
+                request.androidStorage->setRootRamdisk(ramdisk);
+                std::fputs(ramdisk.empty()
+                               ? "Kernarium: Android boots the release's root ramdisk\n"
+                               : "Kernarium: Android boots the guest's own root ramdisk\n",
+                           stderr);
             }
         } catch (const std::exception& error) {
             std::fprintf(

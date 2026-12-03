@@ -118,6 +118,7 @@ struct AppEntry {
 
         let locations = GuestLocations(
             directory: profile.map(GuestProfiles.directory) ?? Self.guestDirectory(instance: launch.instance))
+        DeviceIdentity.directory = locations.directory
         // An isolated test guest, and a switcher profile, keep their own list
         // of Android's apps beside their disks.
         if launch.instance != nil || profile != nil {

@@ -12,8 +12,9 @@
  * the end of the table; 54 adds set_background_qos at the end of the table;
  * 55 adds set_audio_media_paused at the end of the table; 56 adds
  * read_gpu_waiters at the end of the table; 57 adds set_audio_cushion and
- * audio_cushion_command at the end of the table. */
-#define KERNARIUM_RUNTIME_API_VERSION 57U
+ * audio_cushion_command at the end of the table; 58 adds android_root_ramdisk at
+ * the end of kernarium_runtime_boot. */
+#define KERNARIUM_RUNTIME_API_VERSION 58U
 
 #if defined(__OBJC__)
 @class MTKView;
@@ -257,7 +258,15 @@ enum {
  * further than the longest value, and drops one that is not valid with a line
  * on stderr: a screen shape never fails a boot. It is the run's first boot's
  * value; set_android_display_edges gives the boots of a restart theirs. A
- * recovery boot carries none, and a Linux guest ignores the field. */
+ * recovery boot carries none, and a Linux guest ignores the field.
+ *
+ * android_root_ramdisk (runtime API 58) names a ramdisk file that a root boot
+ * (android_root) takes in place of the release's root image's ramdisk: the
+ * whole file, in a format the kernel unpacks, of at most 256 MiB, at a path a
+ * disk may have. Andarium makes it per guest (a small archive in front of the
+ * release's own Magisk ramdisk) to set that guest's device identity at boot.
+ * Null or empty, and a request whose struct_size does not cover the field,
+ * take the release's root ramdisk; a request without root ignores it. */
 typedef struct kernarium_runtime_boot {
     uint32_t struct_size;
     uint32_t width;
@@ -288,6 +297,7 @@ typedef struct kernarium_runtime_boot {
     uint32_t android_root;
     uint32_t android_safe_mode;
     const char* android_display_edges;
+    const char* android_root_ramdisk;
 } kernarium_runtime_boot;
 
 /* The value of kernarium_runtime_boot.use_jit. */

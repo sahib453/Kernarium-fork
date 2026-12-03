@@ -13,6 +13,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace uml::android {
@@ -156,8 +157,19 @@ public:
 	 * `boot`'s ramdisk. */
 	std::vector<std::string> kernelArguments(const BootSelection &boot) const;
 
+	/* A whole ramdisk file that RootMode::on takes in place of the release's
+	 * root image's ramdisk, on every boot and restart; an empty path keeps
+	 * the release's. The release must still carry root. selectBoot checks the
+	 * file as it checks the release's: a regular file of at most 256 MiB, at
+	 * a path a disk may have, starting with a format the kernel unpacks. */
+	void setRootRamdisk(std::filesystem::path ramdisk)
+	{
+		rootRamdisk_ = std::move(ramdisk);
+	}
+
 private:
 	std::filesystem::path release_;
+	std::filesystem::path rootRamdisk_;
 	std::filesystem::path systemDisk_;
 	std::filesystem::path dataDisk_;
 	Layout layout_;

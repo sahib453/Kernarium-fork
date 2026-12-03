@@ -5,6 +5,7 @@
 #include "block/android_boot.hpp"
 
 #include <cstddef>
+#include <filesystem>
 
 namespace kernarium::androidroot {
 
@@ -45,6 +46,23 @@ inline constexpr std::size_t bootSizeBeforeSafeMode =
     return boot.struct_size >=
                bootSizeBeforeSafeMode + sizeof(boot.android_safe_mode) &&
            boot.android_safe_mode != 0U;
+}
+
+/* The ramdisk file a root boot takes in place of the release's (runtime API
+ * 58): the path `boot` names when its struct_size covers the field, and an
+ * empty path otherwise, which keeps the release's root ramdisk. */
+inline constexpr std::size_t bootSizeBeforeRootRamdisk =
+    offsetof(kernarium_runtime_boot, android_root_ramdisk);
+
+[[nodiscard]] inline std::filesystem::path rootRamdisk(
+    const kernarium_runtime_boot& boot)
+{
+    if (boot.struct_size <
+            bootSizeBeforeRootRamdisk + sizeof(boot.android_root_ramdisk) ||
+        boot.android_root_ramdisk == nullptr ||
+        boot.android_root_ramdisk[0] == '\0')
+        return {};
+    return std::filesystem::path {boot.android_root_ramdisk};
 }
 
 } // namespace kernarium::androidroot

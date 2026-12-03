@@ -265,6 +265,22 @@ BootSelection Storage::selectBoot(BootMode requestedMode, RootMode root) const
 		return BootSelection{selected, recovery, {}};
 	if (root == RootMode::off)
 		return BootSelection{selected, stock, {}};
+	if (!rootRamdisk_.empty()) {
+		validateUbdPath(rootRamdisk_, "Android root ramdisk");
+		const File ramdisk(rootRamdisk_);
+		if (ramdisk.size() == 0 || ramdisk.size() > maxRootImageBytes)
+			throw std::invalid_argument(
+				"the Android root ramdisk is empty or too large");
+		std::array<std::byte, 8> head {};
+		const auto probe = static_cast<std::size_t>(
+			std::min<std::uint64_t>(head.size(), ramdisk.size()));
+		ramdisk.read(0, std::span{head}.first(probe));
+		if (!knownRamdiskFormat(std::span<const std::byte>{head}.first(probe)))
+			throw std::invalid_argument(
+				"the Android root ramdisk is in no format the kernel unpacks");
+		return BootSelection{selected, FileRange{0, ramdisk.size()},
+				     rootRamdisk_};
+	}
 	const auto image = release_ / releaseRootBootImage;
 	validateUbdPath(image, "Android root boot image");
 	return BootSelection{selected, rootBootRamdisk(*rootImage), image};
