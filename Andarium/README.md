@@ -1321,6 +1321,19 @@ channel reads at most once
   location. The session's Settings has no Location row: the switch stays on
   Home.
 
+  Under the switch, Location source chooses this device's position or custom
+  coordinates, per guest (`Guest.locationSource` and `customLocation`; a guest
+  stored before, or with a stored position that is missing or out of range,
+  takes this device's). With custom coordinates iOS is neither read nor asked,
+  its access does not dim the row or turn the switch off, and the session
+  reports the typed position itself as a precise, stationary fix dated now, at
+  once and every second while the conditions above hold (the receiver widens a
+  precise fix older than 10 s). Changing the source or the position is a
+  change: the receiver's position is withdrawn and the new one reported.
+  Choosing this device again with the switch on asks iOS as the switch does.
+  The typed position stays with the guest when the source goes back to this
+  device, and the bug report names the source, never the position.
+
   While the switch shows off, an Android that powers the guest's receiver
   raises a notice over its screen, once in a run of Android
   (`LocationNoticeBanner`, decided by `LocationNoticeState`): Turn On, which
@@ -1333,8 +1346,8 @@ channel reads at most once
   not counting time Andarium is away, and goes at once when its cause ends.
   The run's end clears it and Android booting again in the process starts a
   new run. VoiceOver is told once when it comes. A bug report carries
-  `andarium/location.txt`: the switch as shown, iOS's access and how many
-  times the receiver powered up in the run, never a position, an accuracy, a
+  `andarium/location.txt`: the switch as shown, iOS's access, the source and
+  how many times the receiver powered up in the run, never a position, an accuracy, a
   time of a fix or an app (`LocationReport`). The preview shows each state
   (`-screen session-location-off`, `-not-allowed`, `-services-off` and `-on`).
 - **Camera.** Camera is a per-guest switch under Capabilities on Home, after
