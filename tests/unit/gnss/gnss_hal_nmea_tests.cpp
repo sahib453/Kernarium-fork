@@ -119,6 +119,12 @@ void roundTripsWhatTheHostDoesNotKnow()
     Fix ellipsoid = bare;
     ellipsoid.ellipsoidalAltitude = 80.0;
     requireRoundTrip(ellipsoid);
+    // Both the same, as a place the person chose has them: a separation of zero
+    // is written, so the guest has an altitude.
+    Fix chosen = bare;
+    chosen.altitude = 1500.0;
+    chosen.ellipsoidalAltitude = 1500.0;
+    requireRoundTrip(chosen);
 }
 
 void roundTripsAnApproximateFix()

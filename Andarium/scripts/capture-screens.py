@@ -625,6 +625,26 @@ SHOTS: list[Shot] = [
         "Turning Location on while Location Services are off: the alert explains where to turn them on.",
     ),
     s(
+        "home-capabilities-location-place",
+        "Home",
+        "home-location-place",
+        "Capabilities with Location on a chosen place: the line under the title has its coordinates.",
+        dark=True,
+    ),
+    s(
+        "place",
+        "Home",
+        "place",
+        "The page that chooses a place, on a stored one: the map with its pin, the search and the fields.",
+        dark=True,
+    ),
+    s(
+        "place-new",
+        "Home",
+        "place-new",
+        "The page that chooses a place, the first time: no pin, empty fields and no Forget This Place.",
+    ),
+    s(
         "home-capabilities-camera-on",
         "Home",
         "home-camera-on",
@@ -1554,6 +1574,12 @@ SHOTS: list[Shot] = [
         dark=True,
     ),
     s(
+        "session-location-off-place",
+        "Guest",
+        "session-location-off-place",
+        "The same notice where the person has a chosen place stored: it does not speak of this device's location.",
+    ),
+    s(
         "session-location-not-allowed",
         "Guest",
         "session-location-not-allowed",
@@ -1788,6 +1814,12 @@ SHOTS: list[Shot] = [
         "home-background-mac-picture",
         "The section on a Mac whose system says it can show a window (the Preview's other answer): the closed row reads Keep media playing again, and the menu has Picture in Picture too, which the UI test checks.",
         dark=True,
+    ),
+    s(
+        "settings-location-place",
+        "Settings",
+        "settings-location-place",
+        "The session's Settings scrolled to Location, with Home's row on a chosen place.",
     ),
     s(
         "settings-background-pause",

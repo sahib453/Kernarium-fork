@@ -92,7 +92,7 @@ struct LocationSessionTests {
     /// A session with everything but the receiver's power true.
     private func ready(_ authorization: LocationAuthorization = .precise) -> (LocationSession, Recorder) {
         let (session, recorder) = rig()
-        session.update(enabled: true, authorization: authorization, foreground: true, running: true)
+        session.update(source: .device, authorization: authorization, foreground: true, running: true)
         return (session, recorder)
     }
 
@@ -135,7 +135,7 @@ struct LocationSessionTests {
                         for powered in flags {
                             let (session, recorder) = rig()
                             session.update(
-                                enabled: enabled, authorization: allowed ? .precise : .denied,
+                                source: enabled ? .device : .off, authorization: allowed ? .precise : .denied,
                                 foreground: foreground, running: running)
                             session.receiverPower(powered)
                             let expected = enabled && allowed && foreground && running && powered
@@ -184,13 +184,13 @@ struct LocationSessionTests {
         @MainActor func apply(to session: LocationSession) {
             switch self {
             case .switchOff:
-                session.update(enabled: false, authorization: .precise, foreground: true, running: true)
+                session.update(source: .off, authorization: .precise, foreground: true, running: true)
             case .accessRefused:
-                session.update(enabled: true, authorization: .denied, foreground: true, running: true)
+                session.update(source: .device, authorization: .denied, foreground: true, running: true)
             case .background:
-                session.update(enabled: true, authorization: .precise, foreground: false, running: true)
+                session.update(source: .device, authorization: .precise, foreground: false, running: true)
             case .runEnded:
-                session.update(enabled: true, authorization: .precise, foreground: true, running: false)
+                session.update(source: .device, authorization: .precise, foreground: true, running: false)
             case .receiverOff:
                 session.receiverPower(false)
             case .guestRestart:
@@ -219,11 +219,11 @@ struct LocationSessionTests {
         let (session, recorder) = reading()
         session.stream.deliver(fix())
         recorder.forget()
-        session.update(enabled: false, authorization: .precise, foreground: true, running: true)
+        session.update(source: .off, authorization: .precise, foreground: true, running: true)
         // The receiver's position goes first, then the manager.
         #expect(recorder.events == [.clear, .discard])
         recorder.forget()
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         // The guest's receiver is still powered, so the reading begins again.
         #expect(session.isLocating)
         #expect(recorder.events == [.start])
@@ -243,14 +243,14 @@ struct LocationSessionTests {
 
     @Test func aLateEventAfterTheRunEndsStartsNothing() {
         let (session, recorder) = reading()
-        session.update(enabled: true, authorization: .precise, foreground: true, running: false)
+        session.update(source: .device, authorization: .precise, foreground: true, running: false)
         recorder.forget()
         // The runtime's event for the guest that just ended arrives late.
         session.receiverPower(true)
         #expect(!session.isLocating)
         #expect(recorder.events.isEmpty)
         // The next run does not inherit it.
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(!session.isLocating)
         #expect(recorder.starts == 0)
     }
@@ -269,9 +269,9 @@ struct LocationSessionTests {
 
     @Test func theForegroundComingBackReadsAgainWhileThePowerHolds() {
         let (session, recorder) = reading()
-        session.update(enabled: true, authorization: .precise, foreground: false, running: true)
+        session.update(source: .device, authorization: .precise, foreground: false, running: true)
         #expect(!session.isLocating)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(session.isLocating)
         #expect(recorder.starts == 2 && recorder.stops == 1 && recorder.discards == 0)
         // The same reading, so the same manager goes on.
@@ -295,7 +295,7 @@ struct LocationSessionTests {
         // the manager starts with, whatever its age, is the guest's, and the
         // receiver decides whether it is still worth reporting.
         let (session, recorder) = rig()
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         session.receiverPower(true)
         let held = measured(3600)
         session.stream.deliver(held)
@@ -309,10 +309,10 @@ struct LocationSessionTests {
         // regrant is not the new reading's.
         let (session, recorder) = reading()
         clocks.pass(10)
-        session.update(enabled: true, authorization: .notDetermined, foreground: true, running: true)
+        session.update(source: .device, authorization: .notDetermined, foreground: true, running: true)
         clocks.pass(5)
         let between = measured(2)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         session.receiverPower(true)
         recorder.forget()
         session.stream.deliver(between)
@@ -327,9 +327,9 @@ struct LocationSessionTests {
         // The person answers iOS's question with Precise: still the first
         // answer, though the state was notDetermined for a while.
         let (session, recorder) = rig()
-        session.update(enabled: true, authorization: .notDetermined, foreground: true, running: true)
+        session.update(source: .device, authorization: .notDetermined, foreground: true, running: true)
         clocks.pass(10)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         session.receiverPower(true)
         let held = measured(3)
         session.stream.deliver(held)
@@ -341,7 +341,7 @@ struct LocationSessionTests {
         // before the person reduced it (here, a coordinate that says it is
         // 1.2 km uncertain): the reading is the guest's only from now.
         let (session, recorder) = rig()
-        session.update(enabled: true, authorization: .approximate, foreground: true, running: true)
+        session.update(source: .device, authorization: .approximate, foreground: true, running: true)
         session.receiverPower(true)
         #expect(recorder.events.contains(.discard) && recorder.reports.isEmpty)
         session.stream.deliver(measured(3600, approximate: true, accuracy: 1200))
@@ -372,9 +372,9 @@ struct LocationSessionTests {
         session.receiverPower(false)
         session.receiverPower(true)
         #expect(recorder.reports == [held])
-        session.update(enabled: true, authorization: .precise, foreground: false, running: true)
+        session.update(source: .device, authorization: .precise, foreground: false, running: true)
         clocks.pass(30)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(recorder.reports == [held, held])
         // No manager was made again for it.
         #expect(recorder.discards == 0 && recorder.started.allSatisfy { $0 === recorder.started[0] })
@@ -421,8 +421,8 @@ struct LocationSessionTests {
         session.receiverPower(true)
         #expect(recorder.reports == [held, held])
         // The switch going off and on is a change: nothing is offered.
-        session.update(enabled: false, authorization: .precise, foreground: true, running: true)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .off, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         session.receiverPower(false)
         session.receiverPower(true)
         #expect(recorder.reports == [held, held])
@@ -475,7 +475,7 @@ struct LocationSessionTests {
         session.stream.deliver(fix(at: 1_800_000_006))
         #expect(recorder.reports.isEmpty)
         // The access arriving with the same state starts nothing again.
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         session.receiverPower(true)
         #expect(!session.isLocating && recorder.starts == 0)
     }
@@ -484,9 +484,9 @@ struct LocationSessionTests {
         let (session, recorder) = reading()
         session.stream.failed(.denied)
         // iOS says so through its own callback, and the person allows it again.
-        session.update(enabled: true, authorization: .denied, foreground: true, running: true)
+        session.update(source: .device, authorization: .denied, foreground: true, running: true)
         recorder.forget()
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(session.isLocating && session.failure == nil)
         // The change of access drops what the receiver holds, as it always does.
         #expect(recorder.events == [.clear, .discard, .start])
@@ -539,16 +539,16 @@ struct LocationSessionTests {
         session.receiverPower(true)
         #expect(recorder.starts == 0 && recorder.reports.isEmpty && !session.isLocating)
         // The access changing is what starts it again.
-        session.update(enabled: true, authorization: .denied, foreground: true, running: true)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .denied, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(session.isLocating && recorder.starts == 1)
     }
 
     @Test func aFailureOfAnEarlierReadingMeansNothing() {
         let (session, recorder) = reading()
         let old = session.stream
-        session.update(enabled: false, authorization: .precise, foreground: true, running: true)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .off, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         recorder.forget()
         // The old manager's refusal, late: the new reading is not its to end.
         old.failed(.denied)
@@ -567,17 +567,17 @@ struct LocationSessionTests {
     private func change(_ change: Change, _ session: LocationSession) {
         switch change {
         case .switchOffAndOn:
-            session.update(enabled: false, authorization: .precise, foreground: true, running: true)
-            session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+            session.update(source: .off, authorization: .precise, foreground: true, running: true)
+            session.update(source: .device, authorization: .precise, foreground: true, running: true)
         case .downgrade:
-            session.update(enabled: true, authorization: .approximate, foreground: true, running: true)
+            session.update(source: .device, authorization: .approximate, foreground: true, running: true)
         case .refusal:
             session.stream.failed(.denied)
-            session.update(enabled: true, authorization: .denied, foreground: true, running: true)
-            session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+            session.update(source: .device, authorization: .denied, foreground: true, running: true)
+            session.update(source: .device, authorization: .precise, foreground: true, running: true)
         case .runEndsAndStarts:
-            session.update(enabled: true, authorization: .precise, foreground: true, running: false)
-            session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+            session.update(source: .device, authorization: .precise, foreground: true, running: false)
+            session.update(source: .device, authorization: .precise, foreground: true, running: true)
             session.receiverPower(true)
         case .clockNotification:
             clocks.set(-3600)
@@ -585,7 +585,7 @@ struct LocationSessionTests {
         case .clockFoundByTheClocks:
             clocks.set(-3600)
             clocks.pass(1)
-            session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+            session.update(source: .device, authorization: .precise, foreground: true, running: true)
         }
     }
 
@@ -628,11 +628,11 @@ struct LocationSessionTests {
 
     @Test func aChangeWhileTheReadingIsPausedStillDiscardsItsManager() {
         let (session, recorder) = reading()
-        session.update(enabled: true, authorization: .precise, foreground: false, running: true)
+        session.update(source: .device, authorization: .precise, foreground: false, running: true)
         recorder.forget()
-        session.update(enabled: true, authorization: .approximate, foreground: false, running: true)
+        session.update(source: .device, authorization: .approximate, foreground: false, running: true)
         #expect(recorder.events == [.clear, .discard])
-        session.update(enabled: true, authorization: .approximate, foreground: true, running: true)
+        session.update(source: .device, authorization: .approximate, foreground: true, running: true)
         #expect(recorder.started.count == 2 && recorder.started[0] !== recorder.started[1])
     }
 
@@ -642,7 +642,7 @@ struct LocationSessionTests {
         recorder.forget()
         for _ in 0..<3 {
             clocks.pass(1)
-            session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+            session.update(source: .device, authorization: .precise, foreground: true, running: true)
         }
         #expect(recorder.events.isEmpty && session.stream === stream)
     }
@@ -689,34 +689,34 @@ struct LocationSessionTests {
         withdrawn(
             { session in
                 session.stream.failed(.denied)
-                session.update(enabled: true, authorization: .denied, foreground: true, running: true)
+                session.update(source: .device, authorization: .denied, foreground: true, running: true)
             },
-            again: { $0.update(enabled: true, authorization: .precise, foreground: true, running: true) })
+            again: { $0.update(source: .device, authorization: .precise, foreground: true, running: true) })
     }
 
     @Test func loseTheAccessAndGetItBackAndWhatWasMeasuredBeforeStaysWithdrawn() {
         withdrawn(
-            { session in session.update(enabled: true, authorization: .servicesOff, foreground: true, running: true) },
-            again: { $0.update(enabled: true, authorization: .precise, foreground: true, running: true) })
+            { session in session.update(source: .device, authorization: .servicesOff, foreground: true, running: true) },
+            again: { $0.update(source: .device, authorization: .precise, foreground: true, running: true) })
     }
 
     @Test func turningTheSwitchOffAndOnEndsTheClaimOnWhatWasMeasuredBefore() {
         withdrawn(
-            { session in session.update(enabled: false, authorization: .precise, foreground: true, running: true) },
-            again: { $0.update(enabled: true, authorization: .precise, foreground: true, running: true) })
+            { session in session.update(source: .off, authorization: .precise, foreground: true, running: true) },
+            again: { $0.update(source: .device, authorization: .precise, foreground: true, running: true) })
     }
 
     @Test func aRunEndingEndsTheClaimOnWhatTheNextRunMightHold() {
         withdrawn(
-            { session in session.update(enabled: true, authorization: .precise, foreground: true, running: false) },
-            again: { $0.update(enabled: true, authorization: .precise, foreground: true, running: true) })
+            { session in session.update(source: .device, authorization: .precise, foreground: true, running: false) },
+            again: { $0.update(source: .device, authorization: .precise, foreground: true, running: true) })
     }
 
     @Test func aChangeOfAccuracyEndsTheClaimOnWhatWasMeasuredBefore() {
         let (session, recorder) = reading(.precise)
         let precise = measured(100)
         session.stream.deliver(precise)
-        session.update(enabled: true, authorization: .approximate, foreground: true, running: true)
+        session.update(source: .device, authorization: .approximate, foreground: true, running: true)
         // The system's cache may hold a position of the grant that went.
         session.stream.deliver(measured(100, approximate: true))
         #expect(recorder.reports == [precise])
@@ -735,9 +735,9 @@ struct LocationSessionTests {
         // The same stationary position is still the guest's when Andarium
         // comes back, and when the guest's receiver starts again.
         clocks.pass(100)
-        session.update(enabled: true, authorization: .precise, foreground: false, running: true)
+        session.update(source: .device, authorization: .precise, foreground: false, running: true)
         clocks.pass(100)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(recorder.reports == [held])
         session.receiverPower(false)
         session.receiverPower(true)
@@ -767,9 +767,9 @@ struct LocationSessionTests {
 
         // The switch goes off and on: the held position is withdrawn.
         clocks.pass(100)
-        session.update(enabled: false, authorization: .precise, foreground: true, running: true)
+        session.update(source: .off, authorization: .precise, foreground: true, running: true)
         clocks.pass(5)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(recorder.reports.isEmpty)
 
         // The wall clock is set back an hour, and the person turns the switch
@@ -777,9 +777,9 @@ struct LocationSessionTests {
         clocks.set(-3600)
         session.clockChanged()
         clocks.pass(5)
-        session.update(enabled: false, authorization: .precise, foreground: true, running: true)
+        session.update(source: .off, authorization: .precise, foreground: true, running: true)
         clocks.pass(5)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         session.receiverPower(false)
         session.receiverPower(true)
         first.deliver(held)
@@ -800,7 +800,7 @@ struct LocationSessionTests {
         clocks.pass(61)
         clocks.set(-62)
         clocks.pass(1.5)
-        session.update(enabled: true, authorization: .approximate, foreground: true, running: true)
+        session.update(source: .device, authorization: .approximate, foreground: true, running: true)
         clocks.pass(1)
         // By the wall clock the position was measured just now; it is not an
         // approximate position of the person's.
@@ -818,10 +818,10 @@ struct LocationSessionTests {
         let (session, recorder) = reading()
         let old = session.stream
         clocks.pass(10)
-        session.update(enabled: false, authorization: .precise, foreground: true, running: true)
+        session.update(source: .off, authorization: .precise, foreground: true, running: true)
         let off = clocks.wallSeconds
         clocks.pass(1)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         old.deliver(fix(at: off + 0.2))
         #expect(recorder.reports.isEmpty)
     }
@@ -834,10 +834,10 @@ struct LocationSessionTests {
         let old = session.stream
         clocks.pass(10)
         let queued = measured(1)
-        session.update(enabled: false, authorization: .precise, foreground: true, running: true)
+        session.update(source: .off, authorization: .precise, foreground: true, running: true)
         clocks.pass(1.5)
         clocks.set(-3)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         clocks.pass(1)
         old.deliver(queued)
         #expect(recorder.reports.isEmpty)
@@ -876,12 +876,12 @@ struct LocationSessionTests {
         session.stream.deliver(position)
         #expect(recorder.reports == [position])
         recorder.forget()
-        session.update(enabled: true, authorization: .precise, foreground: false, running: true)
+        session.update(source: .device, authorization: .precise, foreground: false, running: true)
         clocks.pass(5)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(recorder.reports == [position])
-        session.update(enabled: true, authorization: .precise, foreground: false, running: true)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: false, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(recorder.reports == [position, position])
     }
 
@@ -933,7 +933,7 @@ struct LocationSessionTests {
         recorder.forget()
         clocks.set(3600)
         clocks.pass(1)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(recorder.events == [.clear, .discard, .start])
         clocks.set(-7200)
         clocks.pass(1)
@@ -958,7 +958,7 @@ struct LocationSessionTests {
         recorder.forget()
         clocks.set(1.5)
         clocks.pass(1)
-        session.update(enabled: true, authorization: .precise, foreground: true, running: true)
+        session.update(source: .device, authorization: .precise, foreground: true, running: true)
         #expect(recorder.events.isEmpty)
     }
 
@@ -1028,7 +1028,7 @@ struct LocationSessionTests {
         session.stream.deliver(fix())
         let old = session.stream
         recorder.forget()
-        session.update(enabled: true, authorization: .approximate, foreground: true, running: true)
+        session.update(source: .device, authorization: .approximate, foreground: true, running: true)
         // The change is a new reading: the receiver's position goes, then the
         // old manager, and a new one reads.
         #expect(recorder.events == [.clear, .discard, .start])
@@ -1046,7 +1046,7 @@ struct LocationSessionTests {
         let (session, recorder) = reading(.precise)
         session.stream.deliver(fix())
         recorder.forget()
-        session.update(enabled: true, authorization: .denied, foreground: true, running: true)
+        session.update(source: .device, authorization: .denied, foreground: true, running: true)
         #expect(recorder.events == [.clear, .discard])
         #expect(recorder.clears == 1)
     }
@@ -1161,18 +1161,18 @@ struct LocationAuthorizationTests {
     )
 
     @Test func theChoiceIsOffForANewGuestAndForOneStoredBefore() throws {
-        #expect(!Guest.fresh(on: host).location)
+        #expect(Guest.fresh(on: host).location == .off)
         let before = Data(#"{"cores":2,"memoryMiB":1024,"capacityGiB":8,"microphone":true,"includeInBackups":false}"#.utf8)
-        #expect(try JSONDecoder().decode(Guest.self, from: before).location == false)
+        #expect(try JSONDecoder().decode(Guest.self, from: before).location == .off)
     }
 
     @Test func theChoiceIsKeptAsChosenThroughSaveAndErase() throws {
         var guest = Guest.fresh(on: host)
-        guest.location = true
+        guest.location = .device
         let saved = try JSONEncoder().encode(guest)
-        #expect(try JSONDecoder().decode(Guest.self, from: saved).location)
-        #expect(try JSONDecoder().decode(Guest.self, from: JSONEncoder().encode(guest.erased)).location)
-        guest.location = false
-        #expect(try JSONDecoder().decode(Guest.self, from: JSONEncoder().encode(guest)).location == false)
+        #expect(try JSONDecoder().decode(Guest.self, from: saved).location == .device)
+        #expect(try JSONDecoder().decode(Guest.self, from: JSONEncoder().encode(guest.erased)).location == .device)
+        guest.location = .off
+        #expect(try JSONDecoder().decode(Guest.self, from: JSONEncoder().encode(guest)).location == .off)
     }
 }

@@ -20,7 +20,7 @@ struct GuestClipboardSwitchTests {
         guest.clipboard = true
         let again = try JSONDecoder().decode(Guest.self, from: JSONEncoder().encode(guest))
         #expect(again.clipboard && again == guest)
-        #expect(!again.camera && !again.location && again.haptics)
+        #expect(!again.camera && again.location == .off && again.haptics)
         var other = Guest(cores: 4, memoryMiB: 3072, capacityGiB: 16)
         other.camera = true
         #expect(!other.clipboard)

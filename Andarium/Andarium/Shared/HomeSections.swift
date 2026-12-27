@@ -539,7 +539,7 @@ struct CapabilitiesSection: View {
                 ForEach(Array(rows.enumerated()), id: \.element) { index, row in
                     if index > 0 { RowDivider() }
                     switch row {
-                    case .location: LocationRow()
+                    case .location: LocationRow { model.sheet = .chosenPlace }
                     case .microphone: MicrophoneRow()
                     case .camera: CameraRow()
                     case .clipboard: ClipboardRow()
@@ -678,32 +678,70 @@ struct HapticsRow: View {
     }
 }
 
-/// The Location switch, and under it where the position comes from
-/// (`LocationSourceRow`). With custom coordinates iOS's access does not
-/// matter, so the row neither dims nor explains it.
+/// "Location": a menu of the three choices, with the one in force as the line
+/// under the title. Home's Capabilities and the session's Settings draw this
+/// same view, so a place can be moved while Android runs. Home pads it in a
+/// card; a list row has its own insets.
 struct LocationRow: View {
     @Environment(AppModel.self) private var model
+    var padded = true
+    var identifier = "home-location"
+    /// Opens the page that chooses a place.
+    let choosePlace: () -> Void
 
     var body: some View {
-        let access = model.effectiveLocationAuthorization
-        let shownOn = model.locationShownOn
-        let approximate = access.isApproximate && shownOn
-        OptionRow(
-            title: LocationWords.title, symbol: "location.fill",
-            detail: LocationWords.detail(for: access, shownOn: shownOn),
-            detailAction: approximate ? { model.permissionPrompt = .location } : nil,
-            dimmed: access.refuses
-        ) {
-            Toggle(LocationWords.title, isOn: Binding(
-                get: { model.locationShownOn },
-                set: { model.setLocation($0) }
-            ))
-            .labelsHidden()
-            .accessibilityIdentifier("home-location-switch")
+        let shown = model.locationShown
+        let access = model.locationAuthorization
+        let line = LocationWords.line(for: model.locationSource, access: access)
+        Menu {
+            ForEach(LocationChoice.allCases, id: \.self) { choice in
+                Toggle(
+                    isOn: Binding(
+                        get: { shown == choice },
+                        set: { if $0 { choose(choice) } })
+                ) {
+                    Text(LocationWords.name(choice))
+                    if choice == .device, let note = LocationWords.note(for: access) { Text(note) }
+                }
+            }
+            if model.guest?.chosenPlace != nil {
+                Button(LocationWords.changePlace, systemImage: "map", action: choosePlace)
+            }
+            if shown == .device, access.isApproximate {
+                Button(LocationWords.approximate, systemImage: "info.circle") { model.permissionPrompt = .location }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                IconTile(symbol: "location.fill")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(LocationWords.title)
+                        .foregroundStyle(.primary)
+                    Text(line)
+                        .font(.footnote)
+                        .foregroundStyle(Color.accentColor)
+                        .multilineTextAlignment(.leading)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, padded ? 16 : 0)
+            .padding(.vertical, padded ? 6 : 2)
+            .frame(minHeight: padded ? 54 : nil)
+            .contentShape(.rect)
         }
-        .accessibilityHint(LocationWords.hint(for: access, shownOn: shownOn))
-        RowDivider()
-        LocationSourceRow()
+        .tint(Color.primary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(LocationWords.title)
+        .accessibilityValue(line)
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// The first time, a place is chosen on its page.
+    private func choose(_ choice: LocationChoice) {
+        if choice == .place, model.guest?.chosenPlace == nil { choosePlace() } else { model.chooseLocation(choice) }
     }
 }
 

@@ -90,7 +90,7 @@ struct LocationNoticeModelTests {
         let system = SystemInfo(
             version: "17", release: "r2", kernel: "Linux 6.18", architecture: "arm64, 4 KiB pages", appVersion: "1")
         var guest = Guest.fresh(on: host)
-        guest.location = chosen
+        guest.location = chosen ? .device : .off
         let model = AppModel(guest: guest, host: host, system: system, capabilities: .device, createRequirementBytes: 1)
         let driver = StubDriver(plan: .normal)
         model.driver = driver
@@ -143,7 +143,7 @@ struct LocationNoticeModelTests {
             s.model.openSettingsFromLocationNotice()
             #expect(s.opened.settings == 1, "\(access)")
             #expect(s.model.locationBanner == nil, "the notice has done its work")
-            #expect(s.model.guest?.location == false, "nothing turns on by itself")
+            #expect(s.model.guest?.location == .off, "nothing turns on by itself")
             #expect(s.model.locationAwaitsSettings, "the switch turns on when Andarium returns with access: \(access)")
         }
     }
@@ -181,7 +181,7 @@ struct LocationNoticeModelTests {
         s.model.locationReceiverChanged(true)
         s.model.turnOnLocationFromNotice()
         #expect(s.access.asked == 1, "the permission question of Home's switch")
-        #expect(s.model.guest?.location == true)
+        #expect(s.model.guest?.location == .device)
         #expect(s.model.locationBanner == nil)
         #expect(!s.model.locationConfirmationShowing, "iOS's question is on the screen")
         #expect(s.pace.told == [LocationNoticeWords.announcement(.off)])
@@ -205,7 +205,7 @@ struct LocationNoticeModelTests {
         s.model.turnOnLocationFromNotice()
         s.access.answer(.denied)
         #expect(!s.model.locationConfirmationShowing)
-        #expect(s.model.guest?.location == false, "a refusal takes the choice back")
+        #expect(s.model.guest?.location == .off, "a refusal takes the choice back")
         #expect(s.model.locationBanner == nil, "the run's one notice is used")
         #expect(s.pace.told == [LocationNoticeWords.announcement(.off)])
     }
@@ -216,7 +216,7 @@ struct LocationNoticeModelTests {
         #expect(s.model.locationBanner == .off)
         s.model.turnOnLocationFromNotice()
         #expect(s.access.asked == 0)
-        #expect(s.model.guest?.location == true)
+        #expect(s.model.guest?.location == .device)
         #expect(s.model.locationShownOn)
         #expect(s.model.locationConfirmationShowing)
     }
@@ -236,7 +236,7 @@ struct LocationNoticeModelTests {
         s.model.locationReceiverChanged(true)
         s.model.dismissLocationNotice()
         #expect(s.model.locationBanner == nil)
-        #expect(s.model.guest?.location == false)
+        #expect(s.model.guest?.location == .off)
         #expect(s.access.asked == 0)
         #expect(!s.model.locationConfirmationShowing)
     }
@@ -339,7 +339,7 @@ struct LocationNoticeModelTests {
             .map { String(decoding: $0.data, as: UTF8.self) }
     }
 
-    @Test func aBugReportSaysTheSwitchTheAccessAndTheCountAndNothingElse() async throws {
+    @Test func aBugReportSaysTheChoiceTheAccessAndTheCountAndNothingElse() async throws {
         let s = setup()
         for _ in 0..<3 {
             s.model.locationReceiverChanged(true)
@@ -347,18 +347,18 @@ struct LocationNoticeModelTests {
         }
         let text = try #require(try await reportText(s.model, driver: s.driver))
         #expect(text == """
-            location switch: off
+            location: off
             iOS location access: not asked
             times Android turned its location receiver on in the run: 3
 
             """)
         // Turned on and allowed, then asked once more.
-        s.model.setLocation(true)
+        s.model.chooseLocation(.device)
         s.access.answer(.approximate)
         s.model.locationReceiverChanged(true)
         let after = try #require(try await reportText(s.model, driver: s.driver))
         #expect(after == """
-            location switch: on
+            location: this device
             iOS location access: allowed, approximate
             times Android turned its location receiver on in the run: 4
 
@@ -402,7 +402,7 @@ struct LocationNoticeModelTests {
         } + [
             LocationNoticeWords.turnOn, LocationNoticeWords.notNow, LocationNoticeWords.openSettings,
             LocationNoticeWords.turnOnHint, LocationNoticeWords.openSettingsHint, LocationNoticeWords.onTitle,
-            LocationNoticeWords.onDetail,
+            LocationNoticeWords.onDetail, LocationNoticeWords.placeDetail, LocationNoticeWords.placeTurnOnHint,
         ]
         let languages = Bundle.main.localizations.filter { $0 != "Base" }
         #expect(ShippedLanguages.translated.allSatisfy(languages.contains), "\(languages)")
@@ -420,7 +420,7 @@ struct LocationNoticeModelTests {
 
     @Test func theNoticesCausesHaveWordsOfTheirOwn() {
         let titles = LocationNoticeCause.allCases.map(LocationNoticeWords.title)
-        let details = LocationNoticeCause.allCases.map(LocationNoticeWords.detail)
+        let details = LocationNoticeCause.allCases.map { LocationNoticeWords.detail($0) }
         #expect(Set(titles).count == 3 && Set(details).count == 3)
         #expect(LocationNoticeWords.title(.servicesOff) == LocationWords.servicesOff)
     }
@@ -480,7 +480,7 @@ struct LocationNoticeModelTests {
         #expect(notNow.accessibilityActivate())
         #expect(s.model.locationBanner == nil)
         #expect(await gone(controller) { $0.accessibilityLabel == LocationNoticeWords.offTitle })
-        #expect(s.model.guest?.location == false, "Not now turns nothing on")
+        #expect(s.model.guest?.location == .off, "Not now turns nothing on")
     }
 
     @Test func turnOnOnTheScreenAsksIOSAndTheConfirmationReplacesTheNotice() async throws {
@@ -500,7 +500,7 @@ struct LocationNoticeModelTests {
             return
         }
         #expect(turnOn.accessibilityActivate())
-        #expect(s.model.guest?.location == true)
+        #expect(s.model.guest?.location == .device)
         #expect(try await waitFor(controller) { $0.accessibilityLabel?.contains(LocationNoticeWords.onTitle) == true } != nil)
         #expect(await gone(controller) { $0.accessibilityLabel == LocationNoticeWords.offTitle })
     }

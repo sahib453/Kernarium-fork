@@ -28,7 +28,7 @@ struct GuestFaceIDSwitchTests {
         guest.faceID = true
         let again = try JSONDecoder().decode(Guest.self, from: JSONEncoder().encode(guest))
         #expect(again.faceID && again == guest)
-        #expect(!again.camera && !again.location && !again.clipboard && again.haptics)
+        #expect(!again.camera && again.location == .off && !again.clipboard && again.haptics)
         var other = Guest(cores: 4, memoryMiB: 3072, capacityGiB: 16)
         other.clipboard = true
         #expect(!other.faceID)

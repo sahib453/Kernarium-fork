@@ -707,19 +707,20 @@ wait).
   the control while a request shows (`GamepadHomeClaim`), and the control turns
   with Android's display like the other views over it. Opt-in
   guest coverage: `tests/integration/android/biometric` with `--host-probe`.
-- **Location.** Per-guest switch (off by default, when-in-use permission only,
-  never background/Always) feeds the
+- **Location.** One per-guest choice (`LocationChoice`: Off, the default; This
+  device; Chosen place), on Home and in the session's Settings, feeds the
   [GNSS device](../darwin/device/gnss/README.md) only while foregrounded and
-  guest-powered, using a fresh `CLLocationManager` per reading
-  (`HostLocation`, `LocationSession`) and showing an in-session prompt once per
-  run if the guest requests location while off. A per-guest Location source
-  (`Guest.locationSource`, `customLocation`) can replace this device's position
-  with typed coordinates: iOS is then neither read nor asked, and
-  `LocationSession` reports the position as a precise, stationary fix dated now,
-  every second, as the GNSS device widens a precise fix older than 10 s. A
-  guest stored before, or with a stored position out of range, takes this
-  device's. `andarium/location.txt` names the source and never records
-  coordinates, accuracies, timestamps or app names.
+  guest-powered. This device uses a fresh `CLLocationManager` per reading
+  (`HostLocation`, `LocationSession`) with when-in-use permission only, never
+  background/Always. A chosen place (`ChosenPlace`, picked on a map or typed)
+  neither reads nor asks iOS's location; the map search sends what is typed to
+  Apple's map service when the person submits it. A stored choice or place that
+  cannot be read is Off, and `settings.json` keeps `location` true for This
+  device alone, so an older build never shares the real position of a guest set
+  to a place. An in-session prompt shows once per run if the guest requests
+  location while off; its Turn On gives a stored place when there is one.
+  `andarium/location.txt` never records coordinates, accuracies, timestamps or
+  app names.
 - **Camera.** Per-guest switch (off by default, read at boot for
   `android_camera_mode`, live vs blocked). Composes camera layout without
   permission, deducts live camera memory from the VRAM pool

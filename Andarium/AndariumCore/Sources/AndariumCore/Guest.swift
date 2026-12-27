@@ -28,18 +28,14 @@ public struct Guest: Equatable, Codable, Sendable {
     /// when the guest starts and never during a run (`CameraSession`). Off for
     /// a new guest and for one stored before the switch existed.
     public var camera: Bool
-    /// The person's choice to share this device's location with the guest's
-    /// GNSS receiver. Off for a new guest and for one stored before the
-    /// switch existed.
-    public var location: Bool
-    /// Where the guest's position comes from while `location` is on: this
-    /// device's, or `customLocation`. This device's for a new guest, for one
-    /// stored before the choice existed, and for one whose stored custom
-    /// position is missing or not valid.
-    public var locationSource: LocationSource
-    /// The position the person typed for this guest. Kept when the source
-    /// goes back to this device, so choosing Custom again offers it.
-    public var customLocation: CustomLocation?
+    /// The person's choice of the position the guest's GNSS receiver is given:
+    /// none, this device's, or `chosenPlace`. Off for a new guest and for one
+    /// whose stored choice cannot be read, or names a place that cannot.
+    public var location: LocationChoice
+    /// The place the person chose for this guest. It stays while another
+    /// choice is in force, so that choosing it again needs no typing, until
+    /// the person forgets it.
+    public var chosenPlace: ChosenPlace?
     /// The person's choice to copy text between the guest's clipboard and this
     /// device's, read when the guest starts and never during a run, and only
     /// where automatic sync is offered (`ClipboardFeature`). Off for a new guest and for one stored before the
@@ -96,16 +92,16 @@ public struct Guest: Equatable, Codable, Sendable {
         case cores, memoryMiB, capacityGiB, pendingCapacityGiB, microphone
         case includeInBackups, location, haptics, camera, root, background, clipboard, faceID
         case portForwards, portForwardingOn, screenReader, keepAdbOverNetwork, localDiscovery
-        case locationSource, customLocation
+        case locationChoice, chosenPlace
     }
 
     public init(
         cores: Int, memoryMiB: Int, capacityGiB: Int, pendingCapacityGiB: Int? = nil,
         microphone: Bool = false, includeInBackups: Bool = false,
-        location: Bool = false, haptics: Bool = true, camera: Bool = false, root: RootState = RootState(),
+        location: LocationChoice = .off, haptics: Bool = true, camera: Bool = false, root: RootState = RootState(),
         background: BackgroundMode = .default, clipboard: Bool = false, faceID: Bool = false,
         portForwards: [PortForward] = [], portForwardingOn: Bool = true, screenReader: ScreenReaderChoices = ScreenReaderChoices(),
-        usedBytes: UInt64 = 0, locationSource: LocationSource = .device, customLocation: CustomLocation? = nil
+        usedBytes: UInt64 = 0, chosenPlace: ChosenPlace? = nil
     ) {
         self.cores = cores
         self.memoryMiB = memoryMiB
@@ -113,8 +109,7 @@ public struct Guest: Equatable, Codable, Sendable {
         self.pendingCapacityGiB = pendingCapacityGiB
         self.microphone = microphone
         self.location = location
-        self.customLocation = customLocation
-        self.locationSource = customLocation?.isValid == true ? locationSource : .device
+        self.chosenPlace = chosenPlace
         self.clipboard = clipboard
         self.faceID = faceID
         self.haptics = haptics
@@ -135,13 +130,17 @@ public struct Guest: Equatable, Codable, Sendable {
         capacityGiB = try values.decode(Int.self, forKey: .capacityGiB)
         pendingCapacityGiB = try values.decodeIfPresent(Int.self, forKey: .pendingCapacityGiB)
         microphone = try values.decode(Bool.self, forKey: .microphone)
-        location = try values.decodeIfPresent(Bool.self, forKey: .location) ?? false
-        // A stored position or source this version cannot read is no choice:
-        // the guest takes this device's position rather than fail to load.
-        let custom = (try? values.decodeIfPresent(CustomLocation.self, forKey: .customLocation)) ?? nil
-        customLocation = custom?.isValid == true ? custom : nil
-        let source = (try? values.decodeIfPresent(LocationSource.self, forKey: .locationSource)) ?? nil
-        locationSource = customLocation == nil ? .device : (source ?? .device)
+        let sharesDevice = try values.decodeIfPresent(Bool.self, forKey: .location) ?? false
+        chosenPlace = (try? values.decodeIfPresent(ChosenPlace.self, forKey: .chosenPlace)) ?? nil
+        if values.contains(.locationChoice) {
+            // A choice this version cannot read, and a place it cannot, are
+            // Off: never this device's position in their stead.
+            let choice = (try? values.decode(LocationChoice.self, forKey: .locationChoice)) ?? .off
+            location = choice == .place && chosenPlace == nil ? .off : choice
+        } else {
+            // A guest stored before there was a place to choose.
+            location = sharesDevice ? .device : .off
+        }
         clipboard = try values.decodeIfPresent(Bool.self, forKey: .clipboard) ?? false
         // A value of another kind is no choice: it reads off.
         faceID = (try? values.decodeIfPresent(Bool.self, forKey: .faceID)) ?? false
@@ -167,11 +166,42 @@ public struct Guest: Equatable, Codable, Sendable {
         localDiscovery = (try? values.decodeIfPresent(Bool.self, forKey: .localDiscovery)) ?? false
     }
 
-    /// The custom position the guest takes now: the source is Custom and the
-    /// position valid. nil while it takes this device's.
-    public var activeCustomLocation: CustomLocation? {
-        guard locationSource == .custom, let customLocation, customLocation.isValid else { return nil }
-        return customLocation
+    /// Every choice, and `location` as well in the form it had before there was
+    /// a place to choose: on for this device's position alone, so that an
+    /// application that knows only that switch never shares this device's
+    /// position with a guest set to a place.
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(cores, forKey: .cores)
+        try values.encode(memoryMiB, forKey: .memoryMiB)
+        try values.encode(capacityGiB, forKey: .capacityGiB)
+        try values.encodeIfPresent(pendingCapacityGiB, forKey: .pendingCapacityGiB)
+        try values.encode(microphone, forKey: .microphone)
+        try values.encode(includeInBackups, forKey: .includeInBackups)
+        try values.encode(location == .device, forKey: .location)
+        try values.encode(location, forKey: .locationChoice)
+        try values.encodeIfPresent(chosenPlace, forKey: .chosenPlace)
+        try values.encode(haptics, forKey: .haptics)
+        try values.encode(camera, forKey: .camera)
+        try values.encode(root, forKey: .root)
+        try values.encode(background, forKey: .background)
+        try values.encode(clipboard, forKey: .clipboard)
+        try values.encode(faceID, forKey: .faceID)
+        try values.encode(portForwards, forKey: .portForwards)
+        try values.encode(portForwardingOn, forKey: .portForwardingOn)
+        try values.encode(screenReader, forKey: .screenReader)
+        try values.encode(keepAdbOverNetwork, forKey: .keepAdbOverNetwork)
+        try values.encode(localDiscovery, forKey: .localDiscovery)
+    }
+
+    /// Where the guest's position comes from: `location` with its place. A
+    /// guest set to a place it does not have is given none.
+    public var locationSource: LocationSource {
+        switch location {
+        case .off: .off
+        case .device: .device
+        case .place: chosenPlace.map(LocationSource.place) ?? .off
+        }
     }
 
     public var usedGiB: Double { Double(usedBytes) / Double(Limits.bytesPerGiB) }

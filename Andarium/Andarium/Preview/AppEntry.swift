@@ -212,6 +212,7 @@ struct AppEntry {
         "home-location-services-off": "capabilities", "home-location-alert": "capabilities",
         "home-location-approximate-alert": "capabilities", "home-location-restricted-alert": "capabilities",
         "home-location-services-off-alert": "capabilities", "home-location-ask": "capabilities",
+        "home-location-place": "capabilities",
         "home-camera-on": "capabilities", "home-camera-denied": "capabilities",
         "home-camera-restricted": "capabilities", "home-camera-unavailable": "capabilities",
         "home-camera-alert": "capabilities", "home-camera-restricted-alert": "capabilities",
@@ -234,9 +235,13 @@ struct AppEntry {
         "home-background-no-bridge": "background",
     ]
 
+    /// A public landmark for the screens that show a chosen place.
+    private static let previewPlace = ChosenPlace(latitude: 48.85837, longitude: 2.29448)
+
     /// Where Settings scrolls to for a screen that shows a lower section.
     private static let settingsScrolls: [String: String] = [
         "settings-stats": "stats",
+        "settings-location": "location", "settings-location-place": "location",
         "settings-side-keys": "sideKeys",
         "settings-feedback": "diagnostics",
         "settings-text-message": "developer", "settings-port-forwarding": "developer",
@@ -479,7 +484,7 @@ struct AppEntry {
             }
         case "home-memory-warning", "system-memory-warning":
             model.guest = PreviewData.highMemoryGuest(on: host)
-        case "home-options", "home-display", "home-capabilities", "home-backup", "system-edit",
+        case "home-options", "home-display", "home-capabilities", "place-new", "home-backup", "system-edit",
             "home-location-ask", "home-camera-ask", "home-performance", "home-no-performance":
             break
         case "home-background", "home-background-no-bridge", "home-background-mac", "home-background-mac-picture":
@@ -512,11 +517,14 @@ struct AppEntry {
         case "home-haptics-off":
             model.guest?.haptics = false
         case "home-location-on":
-            model.guest?.location = true
+            model.guest?.location = .device
             model.locationAuthorization = .precise
         case "home-location-approximate", "home-location-approximate-alert":
-            model.guest?.location = true
+            model.guest?.location = .device
             model.locationAuthorization = .approximate
+        case "home-location-place", "place":
+            model.guest?.chosenPlace = Self.previewPlace
+            model.guest?.location = .place
         case "home-location-denied", "home-location-alert":
             model.locationAuthorization = .denied
         case "home-location-restricted", "home-location-restricted-alert":
@@ -610,7 +618,7 @@ struct AppEntry {
             "session-power", "session-setup", "session-off", "session-left", "session-volume",
             "session-graphics-notice", "session-edges-notice", "session-thermal-notice", "session-network-cellular",
             "session-network-wifi", "session-camera-notice", "session-camera-off-notice", "session-thermal-alert",
-            "session-thermal-off", "session-location-off", "session-location-not-allowed",
+            "session-thermal-off", "session-location-off", "session-location-off-place", "session-location-not-allowed",
             "session-location-services-off", "session-location-on", "session-notices", "session-clipboard-offer",
             "session-clipboard-stopped", "session-clipboard-asked":
             // `-statsOn YES` puts the statistics capsule over any of these screens.
@@ -644,6 +652,10 @@ struct AppEntry {
             if screen == "session-camera-notice" { model.previewCameraNotice() }
             if screen == "session-camera-off-notice" { model.previewCameraNotice(.blockedInUse) }
             if screen == "session-location-off" { model.previewLocationNotice(.off) }
+            if screen == "session-location-off-place" {
+                model.guest?.chosenPlace = Self.previewPlace
+                model.previewLocationNotice(.off)
+            }
             if screen == "session-location-not-allowed" { model.previewLocationNotice(.notAllowed) }
             if screen == "session-location-services-off" { model.previewLocationNotice(.servicesOff) }
             if screen == "session-location-on" { model.previewLocationConfirmation() }
@@ -662,7 +674,7 @@ struct AppEntry {
                 model.sessionPreset = SessionPreset(guestScreen: .search)
             }
             model.previewTextMessage(screen)
-        case "settings", "settings-medium", "settings-adb-off", "settings-adb-no-address", "settings-adb",
+        case "settings", "settings-medium", "settings-location", "settings-location-place", "settings-adb-off", "settings-adb-no-address", "settings-adb",
             "settings-adb-commands", "settings-stats",
             "settings-side-keys", "settings-feedback",
             "settings-text-message", "settings-accessibility",
@@ -689,6 +701,9 @@ struct AppEntry {
                 session.adb = true
             case "settings-adb-off":
                 session.usbDebugging = false
+            case "settings-location-place":
+                model.guest?.chosenPlace = Self.previewPlace
+                model.guest?.location = .place
             case "settings-background-pause":
                 model.guest?.background = .pause
             case "settings-background-media":
@@ -1159,6 +1174,8 @@ struct AppEntry {
             model.sheet = .create
         case "resize":
             model.sheet = .resize
+        case "place", "place-new":
+            model.sheet = .chosenPlace
         case "system-edit", "system-memory-warning":
             model.sheet = .system
         case "system-edit-camera":
@@ -1178,7 +1195,7 @@ struct AppEntry {
             model.setMicrophone(true)
         case "home-location-alert", "home-location-restricted-alert", "home-location-services-off-alert",
             "home-location-ask":
-            model.setLocation(true)
+            model.chooseLocation(.device)
         case "home-location-approximate-alert":
             model.permissionPrompt = .location
         case "home-camera-alert", "home-camera-restricted-alert", "home-camera-ask":

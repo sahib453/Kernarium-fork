@@ -76,6 +76,9 @@ struct SessionSettingsSheet: View {
     @State private var addToHomeOpen = false
     /// The Port forwarding page is pushed.
     @State private var portForwardingOpen = false
+    /// The Chosen place page is pushed, and holds something not saved.
+    @State private var placeOpen = false
+    @State private var placePending = false
     /// VoiceOver's focus on the ADB over network switch, taken there when the alert's button asked for it.
     @AccessibilityFocusState private var adbSwitchFocused: Bool
 
@@ -95,6 +98,8 @@ struct SessionSettingsSheet: View {
                     // While VoiceOver runs, the screen reader's switch is a few flicks into Settings.
                     if voiceOver { screenReader(session) }
                     if model.capabilities.statistics { stats(session) }
+                    // The guest's receiver takes a position in a normal run alone.
+                    if normalSession { location }
                     sideKeys
                     // The thermal session runs in a normal run; Recovery has no HAL.
                     if normalSession { PerformanceSection() }
@@ -167,6 +172,7 @@ struct SessionSettingsSheet: View {
             }
             .navigationDestination(isPresented: $oldAppsOpen) { OldAppsPage() }
             .navigationDestination(isPresented: $portForwardingOpen) { PortForwardingPage() }
+            .navigationDestination(isPresented: $placeOpen) { ChosenPlacePage(pending: $placePending) }
             .navigationDestination(isPresented: $addToHomeOpen) {
                 AddToHomeScreenPage(query: model.sessionPreset.addToHomeQuery ?? "")
             }
@@ -203,9 +209,11 @@ struct SessionSettingsSheet: View {
         .readFilesBarHeight(into: $filesBarHeight)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { filesBarInset = $0 }
         .animation(.snappy, value: model.fileBrowser?.browsing)
+        .locationAccessAlert()
         // A running transfer would end with the sheet, and so would a forward's
-        // draft that is not applied.
-        .interactiveDismissDisabled(model.fileBrowser?.running == true || model.session.portForwarding.draftPending)
+        // draft that is not applied, or a place that is not saved.
+        .interactiveDismissDisabled(
+            model.fileBrowser?.running == true || model.session.portForwarding.draftPending || placePending)
         .confirmationDialog("Stop the transfer?", isPresented: $confirmingStop, titleVisibility: .visible) {
             Button("Stop and Close", role: .destructive) {
                 model.fileBrowser?.closeTransfer()
@@ -305,6 +313,20 @@ struct SessionSettingsSheet: View {
     private var offersRecoveryLog: Bool {
         guard case .running(let mode) = model.phase else { return false }
         return model.capabilities.offersRecoveryLog(in: mode)
+    }
+
+    // MARK: Location
+
+    /// Home's Location, the same row with the same choices: the place can move
+    /// while Android runs.
+    private var location: some View {
+        Section {
+            LocationRow(padded: false, identifier: "settings-location") {
+                detent = .large
+                placeOpen = true
+            }
+        }
+        .id("location")
     }
 
     #if !NO_BACKGROUND_MODES

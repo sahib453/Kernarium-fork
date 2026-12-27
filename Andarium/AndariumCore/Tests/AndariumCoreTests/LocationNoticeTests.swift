@@ -301,15 +301,14 @@ struct LocationNoticeTests {
     }
 }
 
-/// What the bug report says of the location: a switch, an access and a count,
+/// What the bug report says of the location: a choice, an access and a count,
 /// and nothing a person's place or apps could be read from.
 struct LocationReportTests {
-    @Test func theReportSaysTheSwitchTheAccessAndTheCount() {
-        let text = LocationReport.text(switchOn: false, access: .notDetermined, requests: 3)
+    @Test func theReportSaysTheChoiceTheAccessAndTheCount() {
+        let text = LocationReport.text(choice: .off, access: .notDetermined, requests: 3)
         #expect(text == """
-            location switch: off
+            location: off
             iOS location access: not asked
-            location source: this device
             times Android turned its location receiver on in the run: 3
 
             """)
@@ -317,15 +316,15 @@ struct LocationReportTests {
 
     @Test func everyAccessHasItsOwnWords() {
         let all: [LocationAuthorization] = [.notDetermined, .servicesOff, .restricted, .denied, .precise, .approximate]
-        let words = all.map { LocationReport.text(switchOn: true, access: $0, requests: 0).split(separator: "\n")[1] }
+        let words = all.map { LocationReport.text(choice: .device, access: $0, requests: 0).split(separator: "\n")[1] }
         #expect(Set(words).count == all.count)
-        #expect(LocationReport.text(switchOn: true, access: .precise, requests: 0).contains("location switch: on"))
+        #expect(LocationReport.text(choice: .device, access: .precise, requests: 0).contains("location: this device"))
     }
 
     @Test func theReportHoldsOnlyFixedWordsAndOneCount() {
-        let text = LocationReport.text(switchOn: true, access: .approximate, requests: 12)
+        let text = LocationReport.text(choice: .place, access: .approximate, requests: 12)
         let lines = text.split(separator: "\n")
-        #expect(lines.count == 4)
+        #expect(lines.count == 3)
         // The one number in the file is the count.
         let digits = text.filter(\.isNumber)
         #expect(digits == "12")
@@ -335,7 +334,7 @@ struct LocationReportTests {
     }
 
     @Test func theEntryHasTheNameTheArchiveCarries() {
-        let entry = LocationReport.entry(switchOn: true, access: .denied, requests: 1)
+        let entry = LocationReport.entry(choice: .device, access: .denied, requests: 1)
         #expect(entry.name == "andarium/location.txt")
         #expect(String(decoding: entry.data, as: UTF8.self).contains("denied"))
     }

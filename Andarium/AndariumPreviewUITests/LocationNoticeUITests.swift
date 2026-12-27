@@ -5,7 +5,7 @@ import XCTest
 /// the host will not answer, in the Simulator preview (`-screen
 /// session-location-off`, `-not-allowed`, `-services-off` and `-on`): each
 /// state with its words and its buttons, Not now, Turn On and the confirmation
-/// that follows it, and no Location row in the session's Settings.
+/// that follows it, and the notice's words where a place is stored.
 final class LocationNoticeUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -93,25 +93,12 @@ final class LocationNoticeUITests: XCTestCase {
     }
 
     @MainActor
-    func testTheSessionsSettingsHasNoLocationRow() {
-        let app = launch("session-location-off")
-        XCTAssertTrue(element(app, "location-notice").waitForExistence(timeout: 20))
-        let found = sessionKeys(in: app, timeout: 20)
-        XCTAssertNotNil(found, "no side keys")
-        if case .closed(let keys)? = found {
-            // The keys slide in with the session; a tap before they land misses.
-            let landed = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: keys)
-            wait(for: [landed], timeout: 10)
-            keys.tap()
-        }
-        let settings = app.buttons["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 10), "the side keys have no Settings")
-        settings.tap()
-        // The sheet is up when its first section is: Install APK, as in every session.
-        let installRow = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH %@", "Install APK")).firstMatch
-        XCTAssertTrue(installRow.waitForExistence(timeout: 10), "Settings did not open")
-        XCTAssertFalse(app.switches["settings-location"].exists, "the session's Settings has a Location switch")
-        XCTAssertFalse(app.staticTexts["Location"].exists, "the session's Settings has a Location row")
+    func testWithAPlaceStoredTheNoticeDoesNotSpeakOfThisDevice() {
+        let app = launch("session-location-off-place")
+        XCTAssertTrue(element(app, "location-notice").waitForExistence(timeout: 20), "no notice")
+        XCTAssertTrue(app.staticTexts["Android asked for a location."].exists)
+        XCTAssertFalse(app.staticTexts["Android asked for this device\u{2019}s location."].exists)
+        app.buttons["Turn On"].tap()
+        XCTAssertTrue(element(app, "location-notice-on").waitForExistence(timeout: 10), "no confirmation")
     }
 }

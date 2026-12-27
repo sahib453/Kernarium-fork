@@ -186,7 +186,6 @@ struct OptionRowAccessibilityTests {
         refused.cameraAccess = .denied
         refused.session.localNetworkRefused = true
         let expected = [
-            "\(LocationWords.denied), \(LocationWords.title)",
             "\(CapabilityWords.microphoneDenied), Microphone",
             "\(CameraWords.denied), \(CameraWords.title)",
             "\(LocationWords.denied), \(LocalDiscoveryWords.title)",

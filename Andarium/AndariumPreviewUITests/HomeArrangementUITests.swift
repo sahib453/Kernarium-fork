@@ -39,7 +39,7 @@ final class HomeArrangementUITests: XCTestCase {
     @MainActor
     private func shape(_ app: XCUIApplication) -> Shape? {
         let manage = app.descendants(matching: .any)["home-profiles-manage"].firstMatch
-        let location = app.descendants(matching: .any)["home-location-switch"].firstMatch
+        let location = app.descendants(matching: .any)["home-location"].firstMatch
         let start = app.descendants(matching: .any)["home-start"].firstMatch
         guard manage.exists, location.exists, start.exists else { return nil }
         return Shape(manage: manage.frame, location: location.frame, start: start.frame)

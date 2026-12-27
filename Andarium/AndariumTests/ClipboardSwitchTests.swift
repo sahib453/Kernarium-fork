@@ -106,20 +106,20 @@ struct ClipboardSwitchTests {
         defer { lease.give() }
         let (offered, driver) = model(offered: true)
         offered.hapticsAvailable = true
-        let controller = try await show(offered, count: 6, in: lease)
-        // Location, Microphone, Camera, Clipboard, Wi-Fi devices, then Haptics.
+        let controller = try await show(offered, count: 5, in: lease)
+        // Microphone, Camera, Clipboard, Wi-Fi devices, then Haptics.
         let all = switches(in: controller.view)
-        let clipboard = all[3]
+        let clipboard = all[2]
         #expect(!clipboard.isOn)
         clipboard.setOn(true, animated: false)
         clipboard.sendActions(for: .valueChanged)
         #expect(await eventually { offered.guest?.clipboard == true })
         #expect(driver.savedGuest?.clipboard == true)
-        #expect(switches(in: controller.view).map(\.isOn) == [false, false, false, true, false, true])
+        #expect(switches(in: controller.view).map(\.isOn) == [false, false, true, false, true])
         let (absent, _) = model(offered: false)
         absent.hapticsAvailable = true
-        let other = try await show(absent, count: 5, in: lease)
-        #expect(switches(in: other.view).count == 5)
+        let other = try await show(absent, count: 4, in: lease)
+        #expect(switches(in: other.view).count == 4)
     }
 
     @Test func aVersionWithoutAutomaticSyncHasNoRowAndLeavesTheStoredChoiceAlone() async throws {
@@ -136,7 +136,7 @@ struct ClipboardSwitchTests {
         #expect(model.guest?.clipboard == true && driver.savedGuest == nil)
         let lease = try await HostWindow.take()
         defer { lease.give() }
-        _ = try await show(model, count: 5, in: lease)
+        _ = try await show(model, count: 4, in: lease)
     }
 
     @Test func thisVersionDrawsTheRowWhereTheReleaseNamesTheClipboard() {
@@ -173,7 +173,7 @@ struct ClipboardSwitchTests {
         defer { lease.give() }
         let (offered, _) = model(offered: true)
         offered.hapticsAvailable = true
-        let controller = try await show(offered, count: 6, in: lease)
+        let controller = try await show(offered, count: 5, in: lease)
         #expect(ClipboardWords.title == "Clipboard")
         var labels: [String] = []
         let drawn = await eventually {

@@ -31,11 +31,11 @@ struct CameraTests {
     @Test func theChoiceDoesNotDisturbTheOthersAStoredGuestHas() throws {
         var guest = Guest.fresh(on: host)
         guest.microphone = true
-        guest.location = true
+        guest.location = .device
         guest.haptics = false
         guest.camera = true
         let decoded = try JSONDecoder().decode(Guest.self, from: JSONEncoder().encode(guest))
-        #expect(decoded.microphone && decoded.location && !decoded.haptics && decoded.camera)
+        #expect(decoded.microphone && decoded.location == .device && !decoded.haptics && decoded.camera)
     }
 
     @Test func aSessionIsLiveOnlyWhenTheSwitchIsOnAndIOSAllowsCapture() {

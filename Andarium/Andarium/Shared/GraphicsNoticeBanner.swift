@@ -186,7 +186,7 @@ struct SessionNoticesOverlay: View {
             }
             if let cause = model.locationBanner {
                 LocationNoticeBanner(
-                    cause: cause,
+                    cause: cause, place: model.locationNoticeGivesPlace,
                     fix: { cause == .off ? model.turnOnLocationFromNotice() : model.openSettingsFromLocationNotice() },
                     notNow: { model.dismissLocationNotice() }
                 )

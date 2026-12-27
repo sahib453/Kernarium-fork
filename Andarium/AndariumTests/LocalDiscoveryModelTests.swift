@@ -78,8 +78,8 @@ struct LocalDiscoveryModelTests {
         toggle.sendActions(for: .valueChanged)
     }
 
-    /// Location, Microphone, Camera, Clipboard where the release offers it,
-    /// this switch, then Haptics.
+    /// Microphone, Camera, Clipboard where the release offers it, this switch,
+    /// then Haptics. Location is a menu.
     @Test(arguments: [false, true])
     func homeHasTheSwitchOffBetweenClipboardAndHaptics(clipboard: Bool) async throws {
         let lease = try await HostWindow.take()
@@ -88,7 +88,7 @@ struct LocalDiscoveryModelTests {
         model.hapticsAvailable = true
         model.clipboardOffered = clipboard
         model.clipboardSyncOffered = clipboard
-        let count = clipboard ? 6 : 5
+        let count = clipboard ? 5 : 4
         let controller = try await capabilities(model, switches: count, in: lease)
         let toggle = switches(in: controller.view)[count - 2]
         #expect(!toggle.isOn, "a new guest has it off")
@@ -108,8 +108,8 @@ struct LocalDiscoveryModelTests {
         defer { lease.give() }
         let (model, _, source) = home(on: true)
         source.refuses = true
-        let controller = try await capabilities(model, switches: 4, in: lease)
-        let toggle = switches(in: controller.view)[3]
+        let controller = try await capabilities(model, switches: 3, in: lease)
+        let toggle = switches(in: controller.view)[2]
         #expect(await eventually { !toggle.isOn }, "off, as the neighbours are once iOS refuses")
         let spoken = "\(LocationWords.denied), \(LocalDiscoveryWords.title)"
         #expect(await eventually { ScreenTree.labels(in: controller.view).contains(spoken) })
