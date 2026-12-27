@@ -10,6 +10,7 @@ import SwiftUI
 /// drawn, and it comes once in a run (`LocationNoticeState`).
 struct LocationNoticeBanner: View {
     let cause: LocationNoticeCause
+    var place = false
     let fix: () -> Void
     let notNow: () -> Void
 
@@ -25,14 +26,14 @@ struct LocationNoticeBanner: View {
                     Text(LocationNoticeWords.title(cause))
                         .noticeTitleText()
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(LocationNoticeWords.detail(cause).keepingTogether)
+                    Text(LocationNoticeWords.detail(cause, place: place).keepingTogether)
                         .noticeBodyText()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
                     Button(cause == .off ? LocationNoticeWords.turnOn : LocationNoticeWords.openSettings, action: fix)
                         .noticePrimaryButton()
-                        .accessibilityHint(cause == .off ? LocationNoticeWords.turnOnHint : LocationNoticeWords.openSettingsHint)
+                        .accessibilityHint(LocationNoticeWords.hint(cause, place: place))
                         .accessibilityIdentifier(cause == .off ? "location-notice-turn-on" : "location-notice-settings")
                     Button(action: notNow) { Text(LocationNoticeWords.notNow).noticeButtonWords() }
                         .buttonStyle(.bordered)

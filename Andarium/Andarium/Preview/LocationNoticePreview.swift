@@ -9,13 +9,13 @@ extension AppModel {
     func previewLocationNotice(_ cause: LocationNoticeCause) {
         switch cause {
         case .off:
-            guest?.location = false
+            guest?.location = .off
             locationAuthorization = .notDetermined
         case .notAllowed:
-            guest?.location = false
+            guest?.location = .off
             locationAuthorization = .denied
         case .servicesOff:
-            guest?.location = false
+            guest?.location = .off
             locationAuthorization = .servicesOff
         }
         beginLocationRun()
@@ -28,7 +28,7 @@ extension AppModel {
         let held = ContinuousClock.now
         locationNoticeClock = { held }
         locationNoticeSleep = { _ in try? await Task.sleep(for: .seconds(86_400)) }
-        guest?.location = false
+        guest?.location = .off
         locationAuthorization = .precise
         beginLocationRun()
         locationReceiverChanged(true)

@@ -275,7 +275,7 @@ struct CapabilitiesFlowTests {
         #expect(s.driver.haptics)
         #expect(s.system.asked == 0)
         // The other switches were never touched.
-        #expect(s.model.guest?.location == false && s.model.guest?.microphone == false)
+        #expect(s.model.guest?.location == .off && s.model.guest?.microphone == false)
     }
 
     /// A harness launch that silences haptics runs as if the switch were off:

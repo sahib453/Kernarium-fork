@@ -32,15 +32,15 @@ struct BluetoothSwitchTests {
     @Test func theChoiceDoesNotDisturbTheOthersAStoredGuestHas() throws {
         var guest = Guest.fresh(on: host)
         guest.microphone = true
-        guest.location = true
+        guest.location = .device
         guest.haptics = false
         guest.camera = true
         guest.bluetooth = true
         let decoded = try JSONDecoder().decode(Guest.self, from: JSONEncoder().encode(guest))
-        #expect(decoded.microphone && decoded.location && !decoded.haptics && decoded.camera && decoded.bluetooth)
+        #expect(decoded.microphone && decoded.location == .device && !decoded.haptics && decoded.camera && decoded.bluetooth)
         guest.bluetooth = false
         let off = try JSONDecoder().decode(Guest.self, from: JSONEncoder().encode(guest))
-        #expect(off.microphone && off.location && !off.haptics && off.camera && !off.bluetooth)
+        #expect(off.microphone && off.location == .device && !off.haptics && off.camera && !off.bluetooth)
     }
 
     @Test func eachAuthorizationIsTheAccessWhereTheDeviceHasBluetooth() {

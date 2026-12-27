@@ -28,6 +28,12 @@ enum LocationNoticeWords {
     static let turnOnHint = String(
         localized: "Shares this device\u{2019}s location with Android now.",
         comment: "VoiceOver hint of the Turn On button of the Location-is-off notice.")
+    static let placeDetail = String(
+        localized: "Android asked for a location.",
+        comment: "Detail of the notice shown when Android asks for the location while Location is off and the person has a chosen place stored. It has a Turn On button, which gives Android that place.")
+    static let placeTurnOnHint = String(
+        localized: "Gives Android the place you chose.",
+        comment: "VoiceOver hint of the Turn On button of the Location-is-off notice when the person has a chosen place stored.")
     static let notNow = String(localized: "Not now")
     static let openSettings = NetworkWords.settingsLabel
     static let openSettingsHint = NetworkWords.settingsHint
@@ -46,17 +52,27 @@ enum LocationNoticeWords {
         }
     }
 
-    static func detail(_ cause: LocationNoticeCause) -> String {
+    /// `place`: Turn On gives Android the chosen place, and nothing of this
+    /// device's.
+    static func detail(_ cause: LocationNoticeCause, place: Bool = false) -> String {
         switch cause {
-        case .off: offDetail
+        case .off: place ? placeDetail : offDetail
         case .notAllowed: notAllowedDetail
         case .servicesOff: servicesOffDetail
         }
     }
 
+    /// What the notice's button does, for VoiceOver.
+    static func hint(_ cause: LocationNoticeCause, place: Bool = false) -> String {
+        switch cause {
+        case .off: place ? placeTurnOnHint : turnOnHint
+        case .notAllowed, .servicesOff: openSettingsHint
+        }
+    }
+
     /// What VoiceOver is told when the notice comes.
-    static func announcement(_ cause: LocationNoticeCause) -> String {
-        "\(title(cause)). \(detail(cause))"
+    static func announcement(_ cause: LocationNoticeCause, place: Bool = false) -> String {
+        "\(title(cause)). \(detail(cause, place: place))"
     }
 
     static var onAnnouncement: String { "\(onTitle). \(onDetail)" }
@@ -67,8 +83,14 @@ extension AppModel {
     /// the switch as the screens show it and iOS's access.
     var locationNoticeCause: LocationNoticeCause? {
         guard guest != nil else { return nil }
-        return LocationNoticeCause.standing(switchShownOn: locationShownOn, access: effectiveLocationAuthorization)
+        return LocationNoticeCause.standing(
+            switchShownOn: locationShownOn, access: locationNoticeGivesPlace ? .precise : locationAuthorization)
     }
+
+    /// Turn On gives Android the chosen place where the guest has one: someone
+    /// who set a place is never given their real position by a notice. Nothing
+    /// of iOS stands in its way.
+    var locationNoticeGivesPlace: Bool { guest?.chosenPlace != nil }
 
     /// A normal session is in front of the person: the notice cannot be seen
     /// otherwise, and does not count its time then.
@@ -134,10 +156,11 @@ extension AppModel {
     /// first where it was never asked, and the run's one notice is done.
     func turnOnLocationFromNotice() {
         var next = locationNotice
-        next.turnedOn(accessAllows: effectiveLocationAuthorization.allowsLocating, at: locationNoticeClock())
+        next.turnedOn(
+            accessAllows: locationNoticeGivesPlace || locationAuthorization.allowsLocating, at: locationNoticeClock())
         let before = locationNotice
         commitLocationNotice(from: before, to: next)
-        setLocation(true)
+        chooseLocation(locationNoticeGivesPlace ? .place : .device)
     }
 
     /// Open Settings: iOS's Settings, where the way out of a refusal is. The
@@ -163,7 +186,7 @@ extension AppModel {
     private func commitLocationNotice(from before: LocationNoticeState, to next: LocationNoticeState) {
         if next != before { locationNotice = next }
         if before.raised == nil, let cause = next.raised, next.banner != nil {
-            announce(LocationNoticeWords.announcement(cause))
+            announce(LocationNoticeWords.announcement(cause, place: locationNoticeGivesPlace))
         }
         // The confirmation comes as iOS's question closes, and VoiceOver's own
         // speech of the element it lands on would cut a default announcement
@@ -184,14 +207,13 @@ extension AppModel {
         }
     }
 
-    /// The bug report's words about the location: the switch, iOS's access
+    /// The bug report's words about the location: the choice, iOS's access
     /// and how often Android asked in this run. A report is made only in a
     /// running session, so the count is that run's. Nothing here is a
     /// position, an accuracy, a time of a fix or an app.
     func locationReportEntry() -> BugReportArchive.Entry? {
         guard guest != nil else { return nil }
         return LocationReport.entry(
-            switchOn: locationShownOn, access: locationAuthorization,
-            source: locationUsesCustom ? .custom : .device, requests: locationNotice.requests)
+            choice: locationShown, access: locationAuthorization, requests: locationNotice.requests)
     }
 }

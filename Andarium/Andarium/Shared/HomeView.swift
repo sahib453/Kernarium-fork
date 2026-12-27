@@ -78,6 +78,7 @@ struct HomeView: View {
                 case .screenArea: ScreenAreaSheet()
                 case .info: InfoSheet(page: hints.infoPage)
                 case .snapshots: SnapshotsSheet()
+                case .chosenPlace: ChosenPlaceSheet()
                 case .whatsNew:
                     WhatsNewSheet(opening: model.whatsNew)
                         .modifier(ZoomFrom(id: Self.ribbonID, namespace: whatsNewZoom, enabled: !reduceMotion))

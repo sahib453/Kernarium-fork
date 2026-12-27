@@ -7,7 +7,7 @@ import Foundation
 /// What the host learns is the guest's receiver being powered, a level: not
 /// which app asked, nor how precise a position it wants.
 public enum LocationNoticeCause: Hashable, Sendable, CaseIterable {
-    /// The Location switch is off. Turning it on works, after iOS's question
+    /// The Location choice is Off. Turning it on works, after iOS's question
     /// the first time.
     case off
     /// iOS refuses Andarium the location. The way out is iOS's Settings.
@@ -16,7 +16,7 @@ public enum LocationNoticeCause: Hashable, Sendable, CaseIterable {
     /// Settings.
     case servicesOff
 
-    /// The cause that stands with the switch as the screens show it
+    /// The cause that stands with the choice as the screens show it
     /// (`AppModel.locationShownOn`) and iOS's access, or nil where there is
     /// none to name: the location is answered, a restriction of the device
     /// leaves the person nothing to do here, and a position that is only
@@ -194,31 +194,33 @@ public struct LocationNoticeState: Equatable, Sendable {
     }
 }
 
-/// What a bug report says of the location: the Location switch as the screens
-/// show it, iOS's access, whether the guest takes this device's position or a
-/// custom one, and how many times Android's receiver powered up in the run
-/// (each is one request of an app, or of Android, for a position). One small
-/// text file inside Android's report. It holds no position, no accuracy, no
-/// time of a fix and no app.
+/// What a bug report says of the location: the Location choice as the screens
+/// show it, iOS's access, and how many times Android's receiver powered up in
+/// the run (each is one request of an app, or of Android, for a position). One
+/// small text file inside Android's report. It holds no position, no
+/// accuracy, no time of a fix and no app.
 public enum LocationReport {
     /// The entry's name in the report's archive.
     public static let name = "andarium/location.txt"
 
-    public static func entry(
-        switchOn: Bool, access: LocationAuthorization, source: LocationSource = .device, requests: Int
-    ) -> BugReportArchive.Entry {
-        .init(name: name, data: Data(text(switchOn: switchOn, access: access, source: source, requests: requests).utf8))
+    public static func entry(choice: LocationChoice, access: LocationAuthorization, requests: Int) -> BugReportArchive.Entry {
+        .init(name: name, data: Data(text(choice: choice, access: access, requests: requests).utf8))
     }
 
-    public static func text(
-        switchOn: Bool, access: LocationAuthorization, source: LocationSource = .device, requests: Int
-    ) -> String {
+    public static func text(choice: LocationChoice, access: LocationAuthorization, requests: Int) -> String {
         [
-            "location switch: \(switchOn ? "on" : "off")",
+            "location: \(words(for: choice))",
             "iOS location access: \(words(for: access))",
-            "location source: \(source == .custom ? "custom" : "this device")",
             "times Android turned its location receiver on in the run: \(requests)",
         ].joined(separator: "\n") + "\n"
+    }
+
+    private static func words(for choice: LocationChoice) -> String {
+        switch choice {
+        case .off: "off"
+        case .device: "this device"
+        case .place: "a chosen place"
+        }
     }
 
     private static func words(for access: LocationAuthorization) -> String {

@@ -27,6 +27,9 @@ struct SessionSettingsSheet: View {
     @State private var detent: PresentationDetent
     /// The Old app compatibility page is pushed.
     @State private var oldAppsOpen = false
+    /// The Chosen place page is pushed, and holds something not saved.
+    @State private var placeOpen = false
+    @State private var placePending = false
     /// The Add to Home Screen page is pushed.
     @State private var addToHomeOpen = false
 
@@ -42,6 +45,7 @@ struct SessionSettingsSheet: View {
                     if offersInstall { apps }
                     if normalSession, model.capabilities.guestFiles, model.fileBrowser != nil { files }
                     if model.capabilities.statistics { stats(session) }
+                    if normalSession { location }
                     sideKeys
                     // The thermal session runs in a normal run; Recovery has no HAL.
                     if normalSession { PerformanceSection() }
@@ -86,6 +90,7 @@ struct SessionSettingsSheet: View {
                 }
             }
             .navigationDestination(isPresented: $oldAppsOpen) { OldAppsPage() }
+            .navigationDestination(isPresented: $placeOpen) { ChosenPlacePage(pending: $placePending) }
             .navigationDestination(isPresented: $addToHomeOpen) {
                 AddToHomeScreenPage(query: model.sessionPreset.addToHomeQuery ?? "")
             }
@@ -122,7 +127,8 @@ struct SessionSettingsSheet: View {
         .readFilesBarHeight(into: $filesBarHeight)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { filesBarInset = $0 }
         .animation(.snappy, value: model.fileBrowser?.browsing)
-        .interactiveDismissDisabled(model.fileBrowser?.running == true)
+        .locationAccessAlert()
+        .interactiveDismissDisabled(model.fileBrowser?.running == true || placePending)
         .confirmationDialog("Stop the transfer?", isPresented: $confirmingStop, titleVisibility: .visible) {
             Button("Stop and Close", role: .destructive) {
                 model.fileBrowser?.closeTransfer()
@@ -170,6 +176,18 @@ struct SessionSettingsSheet: View {
     }
 
     /// Recovery runs no adb: its operations are for a normal session.
+    /// Home's Location, the same row with the same choices: the place can move
+    /// while Android runs.
+    private var location: some View {
+        Section {
+            LocationRow(padded: false, identifier: "settings-location") {
+                detent = .large
+                placeOpen = true
+            }
+        }
+        .id("location")
+    }
+
     private var normalSession: Bool {
         if case .running(.normal) = model.phase { return true }
         return false

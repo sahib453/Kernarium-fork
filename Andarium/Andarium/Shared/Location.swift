@@ -42,57 +42,85 @@ final class LocationController {
         source.changed = { [weak self] in self?.refresh() }
     }
 
-    /// The switch changed, and the model has stored the choice.
-    func setOn(_ on: Bool) {
+    /// The person chose this device, which the model has stored, and iOS has
+    /// not been asked yet.
+    func askAndApply() {
         let access = source.state
         model?.locationAccessChanged(access)
-        if on, access == .notDetermined { source.request() }
+        if access == .notDetermined { source.request() }
         applied()
     }
 
-    /// Looks at the permission again: at launch and whenever Andarium becomes
-    /// active, since the person may have changed it in Settings.
+    /// Looks at the permission again and applies the choice: after a choice
+    /// that asks nothing, at launch, and whenever Andarium becomes active,
+    /// since the person may have changed the permission in Settings.
     func refresh() {
         model?.locationAccessChanged(source.state)
         applied()
     }
 }
 
-/// The words of the Location setting: the row's detail line and the alerts.
+/// The words of the Location setting: its choices, the row's line and the alerts.
 /// They are one place so the text can change without touching the logic.
 enum LocationWords {
     static let title = String(localized: "Location")
+    static let off = String(
+        localized: "location.off", defaultValue: "Off",
+        comment: "Choice of the Location setting: Android is given no location. The others are \u{201C}This device\u{201D} and \u{201C}Chosen place\u{201D}.")
+    static let device = String(
+        localized: "location.device", defaultValue: "This device",
+        comment: "Choice of the Location setting: Android is given the location of this iPhone or iPad.")
+    static let place = String(
+        localized: "location.place", defaultValue: "Chosen place",
+        comment: "Choice of the Location setting: Android is given a place the person picks on a map. Also the title of that page.")
+    static let changePlace = String(
+        localized: "Change Place\u{2026}",
+        comment: "Item of the Location menu that opens the map to pick another place.")
     static let denied = String(localized: "Not allowed in Settings")
     static let restricted = String(localized: "Restricted on this device")
     static let servicesOff = String(localized: "Location Services are off")
     static let approximate = String(localized: "Approximate location")
 
-    /// The line under Location: why it cannot be used, or that it is
-    /// approximate while it is on; none otherwise.
-    static func detail(for access: LocationAuthorization, shownOn: Bool) -> String? {
+    static func name(_ choice: LocationChoice) -> String {
+        switch choice {
+        case .off: off
+        case .device: device
+        case .place: place
+        }
+    }
+
+    /// What iOS makes of this device's location: why it cannot be used, or that
+    /// it is approximate; nil where there is nothing to say.
+    static func note(for access: LocationAuthorization) -> String? {
         switch access {
         case .denied: denied
         case .restricted: restricted
         case .servicesOff: servicesOff
-        case .approximate: shownOn ? approximate : nil
+        case .approximate: approximate
         case .precise, .notDetermined: nil
         }
     }
 
-    /// What VoiceOver adds to the row.
-    static func hint(for access: LocationAuthorization, shownOn: Bool) -> String {
-        switch access {
-        case .denied:
-            String(localized: "Andarium is not allowed to use the location. Turning this on offers to open Settings.")
-        case .servicesOff:
-            String(localized: "Location Services are off on this device. Turning this on explains how to turn them on.")
-        case .restricted:
-            String(localized: "The location is restricted on this device. Turning this on explains why.")
-        case .approximate where shownOn:
-            String(localized: "iOS gives only an approximate location. Activate the line under the title to see why.")
-        case .approximate, .precise, .notDetermined:
-            ""
-        }
+    /// The line under Location: the choice in force and what there is to say
+    /// about it: the coordinates of the place, that this device's location is
+    /// approximate, or why Off is all iOS leaves of it.
+    static func line(for source: LocationSource, access: LocationAuthorization, language: String = MixedDirectionText.appLanguage) -> String {
+        let parts: [String?] =
+            switch source {
+            case .off: [off, access.refuses ? note(for: access) : nil]
+            case .device: [device, note(for: access)]
+            case .place(let chosen): [place, coordinates(chosen)]
+            }
+        return MixedDirectionText.line(parts.compactMap { $0 }, language: language)
+    }
+
+    /// "48.85837, 2.29448": five decimals, about a meter. The fields of the
+    /// page hold every digit.
+    static func coordinates(_ place: ChosenPlace) -> String {
+        [place.latitude, place.longitude].map {
+            $0.formatted(
+                .number.precision(.fractionLength(0...5)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+        }.joined(separator: ", ")
     }
 
     /// An alert about the location: its title and message, and whether

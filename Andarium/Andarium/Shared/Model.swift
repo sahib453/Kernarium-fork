@@ -14,7 +14,7 @@ enum StatisticsViewer: Hashable {
 }
 
 enum SheetKind: String, Identifiable, Hashable, CaseIterable {
-    case create, resize, info, system, resolution, screenArea, whatsNew, snapshots, appUpdate
+    case create, resize, info, system, resolution, screenArea, whatsNew, snapshots, appUpdate, chosenPlace
 
     var id: String { rawValue }
 }
@@ -2924,63 +2924,41 @@ final class AppModel {
         openSettings()
     }
 
-    /// The Location switch as the screens show it: the guest's choice is on
-    /// and iOS lets Andarium read the location, or has not been asked yet and
-    /// the question is under way. Access that was refused or taken away, or
-    /// Location Services off, shows it off, and the guest gets no position.
-    var locationShownOn: Bool {
-        guard guest?.location == true else { return false }
-        if locationUsesCustom { return true }
-        return locationAuthorization.allowsLocating || locationAuthorization == .notDetermined
-    }
-
-    /// The guest takes the position the person typed rather than this
-    /// device's: iOS is neither read nor asked.
-    var locationUsesCustom: Bool { guest?.activeCustomLocation != nil }
-
-    /// iOS's access as the Location switch, its notice and its row weigh it:
-    /// a custom position needs none, so it counts as allowed.
-    var effectiveLocationAuthorization: LocationAuthorization {
-        locationUsesCustom ? .precise : locationAuthorization
-    }
-
-    /// The Location source: this device's position, or `custom` (kept only
-    /// when valid). Choosing this device while the switch is on asks iOS as
-    /// the switch does, the first time; a refusal turns the switch off with an
-    /// alert. It applies at once, in a run too.
-    func setLocationSource(_ source: LocationSource, custom: CustomLocation?) {
-        guard guest != nil else { return }
-        defer { refreshLocationNotice() }
-        if let custom, custom.isValid { guest?.customLocation = custom }
-        let usesCustom = source == .custom && guest?.customLocation?.isValid == true
-        guest?.locationSource = usesCustom ? .custom : .device
-        persistNow()
-        if !usesCustom, guest?.location == true {
-            locationAwaitsSettings = false
-            setLocation(true)
+    /// The Location choice as the screens show it. This device shows while iOS
+    /// lets Andarium read the location, or has not been asked yet and the
+    /// question is under way; access that was refused or taken away, or
+    /// Location Services off, shows Off, and the guest gets no position. A
+    /// chosen place needs nothing of iOS.
+    var locationShown: LocationChoice {
+        guard let guest else { return .off }
+        switch guest.location {
+        case .off: return .off
+        case .place: return guest.chosenPlace == nil ? .off : .place
+        case .device:
+            return locationAuthorization.allowsLocating || locationAuthorization == .notDetermined ? .device : .off
         }
-        location?.refresh()
     }
 
-    /// The Location switch. Turning it on asks iOS for access at once, the
-    /// first time. Where there is nothing to ask (refused, restricted, Location
-    /// Services off) the person is told why and, where Settings has the way
-    /// out, offered Andarium's page there. It applies at once, in a run too.
-    func setLocation(_ on: Bool) {
-        guard guest != nil else { return }
+    /// Whether the guest is given a position at all, as the screens show it.
+    var locationShownOn: Bool { locationShown != .off }
+
+    /// Where the guest's position comes from now: what the screens show, with
+    /// the place.
+    var locationSource: LocationSource { locationShownOn ? guest?.locationSource ?? .off : .off }
+
+    /// The Location choice. This device asks iOS for access at once, the first
+    /// time. Where there is nothing to ask (refused, restricted, Location
+    /// Services off) the choice stays as it was, and the person is told why and,
+    /// where Settings has the way out, offered Andarium's page there. A place
+    /// can be chosen once there is one (`setChosenPlace`). It applies at once,
+    /// in a run too.
+    func chooseLocation(_ choice: LocationChoice) {
+        guard let guest, choice != .place || guest.chosenPlace != nil else { return }
         defer { refreshLocationNotice() }
-        guard on else {
-            locationAwaitsSettings = false
-            locationAsking = false
-            guest?.location = false
-            persistNow()
-            location?.setOn(false)
-            return
-        }
-        if locationUsesCustom {
-            // Nothing of iOS's is read: there is nothing to ask.
-            guest?.location = true
-            persistNow()
+        locationAwaitsSettings = false
+        locationAsking = false
+        guard choice == .device else {
+            storeLocation(choice)
             location?.refresh()
             return
         }
@@ -2988,46 +2966,53 @@ final class AppModel {
         case .servicesOff, .restricted, .denied:
             permissionPrompt = .location
         case .notDetermined:
-            guest?.location = true
+            storeLocation(.device)
             locationAsking = true
-            persistNow()
             // The controller asks iOS and reports the answer to
             // `locationAccessChanged`. A preview without one has no system
             // prompt to show and takes it as given.
-            if let location { location.setOn(true) } else { locationAccessChanged(.precise) }
+            if let location { location.askAndApply() } else { locationAccessChanged(.precise) }
         case .precise, .approximate:
-            guest?.location = true
-            persistNow()
-            location?.setOn(true)
+            storeLocation(.device)
+            location?.refresh()
         }
+    }
+
+    /// The person chose `place`: it is kept, and is the guest's position now.
+    func setChosenPlace(_ place: ChosenPlace) {
+        guard guest != nil else { return }
+        guest?.chosenPlace = place
+        chooseLocation(.place)
+    }
+
+    /// The place leaves the guest's settings. A guest that was given it is
+    /// given no position.
+    func forgetChosenPlace() {
+        guard let guest else { return }
+        self.guest?.chosenPlace = nil
+        if guest.location == .place { chooseLocation(.off) } else { persistNow() }
+        refreshLocationNotice()
+    }
+
+    private func storeLocation(_ choice: LocationChoice) {
+        guest?.location = choice
+        persistNow()
     }
 
     /// iOS answered the location question, or the person changed Andarium's
     /// access, Location Services or Precise Location. A refusal takes the
-    /// choice back with it; access the person went to Settings to give turns
-    /// on the switch they tapped.
+    /// choice of this device back with it; access the person went to Settings
+    /// to give makes the choice they tapped. A chosen place stays through all
+    /// of it.
     func locationAccessChanged(_ state: LocationAuthorization) {
         locationAuthorization = state
-        // A custom position does not depend on iOS's access: the switch keeps
-        // the person's choice whatever iOS says.
-        switch locationUsesCustom ? nil : state {
+        switch state {
         case .servicesOff, .restricted, .denied:
-            if guest?.location == true {
-                guest?.location = false
-                persistNow()
-            }
+            if guest?.location == .device { storeLocation(.off) }
         case .precise, .approximate:
-            if locationAwaitsSettings, guest != nil, guest?.location != true {
-                guest?.location = true
-                persistNow()
-            }
+            if locationAwaitsSettings, guest != nil, guest?.location != .device { storeLocation(.device) }
         case .notDetermined:
-            if !locationAsking, guest?.location == true {
-                guest?.location = false
-                persistNow()
-            }
-        case nil:
-            break
+            if !locationAsking, guest?.location == .device { storeLocation(.off) }
         }
         if state != .notDetermined {
             locationAwaitsSettings = false
@@ -3037,8 +3022,8 @@ final class AppModel {
         refreshLocationNotice()
     }
 
-    /// The alert's Open Settings: for a refusal, the switch the person tapped
-    /// turns on when Andarium is active again with access.
+    /// The alert's Open Settings: for a refusal, the choice the person tapped is
+    /// made when Andarium is active again with access.
     func openLocationSettings() {
         locationAwaitsSettings = locationAuthorization.refuses
         openSettings()

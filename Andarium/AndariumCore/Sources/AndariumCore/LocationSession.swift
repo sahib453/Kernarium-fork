@@ -63,7 +63,7 @@ public final class LocationStream {
 /// Shares the device's location with the guest's GNSS receiver while all of
 /// these hold, and reads it from iOS only then:
 ///
-/// - the person's Location switch is on;
+/// - the person's Location choice is this device;
 /// - iOS allows Andarium to use the location while it is in use;
 /// - Andarium is in front, and the guest is not held still;
 /// - a normal run of the guest is going; and
@@ -97,12 +97,11 @@ public final class LocationStream {
 /// position the receiver holds. A failure shows in `failure` until a
 /// position is accepted or a reading starts or ends.
 ///
-/// A custom position (`CustomLocation`) replaces iOS altogether while the
-/// session is given one: iOS's access is not needed and not looked at, the
-/// position source is never started, and the session reports the position
-/// itself, precise and dated now, when the reading starts and every
-/// `customPeriod` after (the guest's receiver widens a precise fix older than
-/// 10 seconds). Giving one, changing it and taking it away are changes.
+/// A chosen place (`LocationSource.place`) replaces iOS altogether: its access
+/// is not needed and not looked at, the position source is not started, and the
+/// session reports the place itself, precise and dated now, when the reading
+/// starts and every `placePeriod` after. Leaving a place, for another or for
+/// another source, is a change.
 ///
 /// The session runs on the main actor, where Core Location delivers.
 @MainActor
@@ -110,13 +109,13 @@ public final class LocationSession {
     private let updates: any LocationUpdates
     private let sink: any LocationSink
     private let ticker: any LocationTicker
-    /// The position the person chose, while the guest takes it instead of
-    /// this device's.
-    private var custom: CustomLocation?
-    /// How often a custom position is reported again.
-    public static let customPeriod: Duration = .seconds(1)
+    /// How often a chosen place is reported again. The guest's receiver holds
+    /// a fix and widens it once it is 10 seconds old. It writes one each second
+    /// by a timer of its own, which a report restarts: half a second off its
+    /// beat, the two never fall together.
+    public static let placePeriod: Duration = .milliseconds(4_500)
 
-    private var switchOn = false
+    private var source = LocationSource.off
     private var authorization = LocationAuthorization.notDetermined
     private var foreground = false
     private var running = false
@@ -156,7 +155,7 @@ public final class LocationSession {
     public static let reducedAccuracyFloor = 1_000.0
 
     /// `clocks` are the two clocks a position is judged by, and `ticker`
-    /// what repeats a custom position; a test gives its own.
+    /// what repeats a chosen place; a test gives its own.
     public init(
         updates: any LocationUpdates, sink: any LocationSink, clocks: LocationClocks = .system,
         ticker: (any LocationTicker)? = nil
@@ -168,48 +167,40 @@ public final class LocationSession {
         stream.session = self
     }
 
-    /// Whether the guest takes a custom position now rather than this
-    /// device's.
-    public var isCustom: Bool { custom != nil }
-
-    /// Whether positions are being read for the guest now.
+    /// Whether positions go to the guest now.
     public var isLocating: Bool { locating }
 
     /// What the system last said it could not do, until a position is
     /// accepted or a reading starts or ends.
     public private(set) var failure: LocationFailure?
 
-    /// What is wanted now: `enabled` is the person's switch as the screens
-    /// show it, `authorization` what iOS says, `foreground` that Andarium is
-    /// active and not holding the guest still, and `running` that a normal
-    /// run of the guest has begun and not ended. `custom` is the position the
-    /// person chose, when the guest takes it instead of this device's. The end
-    /// of a run forgets the receiver's power.
-    public func update(
-        enabled: Bool, authorization: LocationAuthorization, foreground: Bool, running: Bool,
-        custom: CustomLocation? = nil
-    ) {
-        observeClocks()
-        let custom = custom.flatMap { $0.isValid ? $0 : nil }
-        let source = custom != self.custom
-        self.custom = custom
+    /// What is wanted now: `source` is where the position comes from as the
+    /// screens show the person's choice, `authorization` what iOS says,
+    /// `foreground` that Andarium is active and not holding the guest still,
+    /// and `running` that a normal run of the guest has begun and not ended.
+    /// The end of a run forgets the receiver's power. All of it applies before
+    /// a step of the wall clock does, so a step never reports what was wanted
+    /// before.
+    public func update(source: LocationSource, authorization: LocationAuthorization, foreground: Bool, running: Bool) {
+        let stepped = clocksStepped()
         let changed = authorization != self.authorization
         if changed { deniedUnder = nil }
         // The first answer of a launch is no change when it is Precise:
         // nothing could have been read before it. One that reduces the position
         // is, so that whatever the system held from before is not the
         // reading's; and so is a Precise that follows an answer that went
-        // (notDetermined again), whose gap the system's cache can span.
+        // (notDetermined again), whose gap the system's cache can span. A
+        // chosen place has nothing to do with it.
         let first = self.authorization == .notDetermined && !answered
-        let answer = changed && !(first && authorization == .precise)
+        let answer = changed && !(first && authorization == .precise) && !source.isPlace
         if authorization != .notDetermined { answered = true }
-        let ending = (switchOn && !enabled) || (self.running && !running)
-        self.switchOn = enabled
+        let ending = (self.source != .off && self.source != source) || (self.running && !running)
+        self.source = source
         self.authorization = authorization
         self.foreground = foreground
         if !running { receiverPowered = false }
         self.running = running
-        if answer || ending || source { startReading() }
+        if answer || ending || stepped { startReading() }
         reconcile()
     }
 
@@ -218,9 +209,9 @@ public final class LocationSession {
     public func receiverPower(_ powered: Bool) {
         // A step of the wall clock is a change, and what it withdrew is not
         // given to the receiver that powers on after it.
-        observeClocks()
-        guard running else { return }
-        receiverPowered = powered
+        let stepped = clocksStepped()
+        if running { receiverPowered = powered }
+        if stepped { startReading() }
         reconcile()
     }
 
@@ -244,7 +235,7 @@ public final class LocationSession {
 
     fileprivate func deliver(_ position: LocationFix, from stream: LocationStream) {
         observeClocks()
-        guard stream === self.stream, locating, custom == nil else { return }
+        guard stream === self.stream, locating else { return }
         var fix = position
         fix.approximate = authorization.isApproximate
         if fix.approximate, (fix.horizontalAccuracy ?? 0) < Self.reducedAccuracyFloor { return }
@@ -273,7 +264,7 @@ public final class LocationSession {
         // The refusal of the current reading is latched before the clocks can
         // replace the reading it belongs to: the event that finds a step of the
         // wall clock must still end the reading.
-        guard stream === self.stream, locating, custom == nil, self.failure != failure else {
+        guard stream === self.stream, locating, self.failure != failure else {
             observeClocks()
             return
         }
@@ -289,8 +280,13 @@ public final class LocationSession {
     }
 
     private var wanted: Bool {
-        let allowed = custom != nil || (authorization.allowsLocating && deniedUnder == nil)
-        return switchOn && allowed && foreground && running && receiverPowered
+        let available =
+            switch source {
+            case .off: false
+            case .device: authorization.allowsLocating && deniedUnder == nil
+            case .place: true
+            }
+        return available && foreground && running && receiverPowered
     }
 
     /// Everything that changes starts a new reading, at once: the receiver's
@@ -311,17 +307,21 @@ public final class LocationSession {
         updates.discard()
     }
 
-    /// Reads both clocks, and when the wall clock has moved by more than the
-    /// monotonic clock since the last time, it has been set: nothing measured
-    /// until now can be told from another epoch of it, and a new reading
-    /// begins.
-    private func observeClocks() {
+    /// Reads both clocks, and says whether the wall clock has moved by more than
+    /// the monotonic clock since the last time: it has been set, and nothing
+    /// measured until now can be told from another epoch of it.
+    private func clocksStepped() -> Bool {
         let wall = clocks.wall()
         let monotonic = clocks.monotonic()
         defer { observed = (wall, monotonic) }
-        guard let last = observed else { return }
+        guard let last = observed else { return false }
         let step = wall - (last.wall + (monotonic - last.monotonic))
-        guard step > Self.clockStepNanoseconds || step < -Self.clockStepNanoseconds else { return }
+        return step > Self.clockStepNanoseconds || step < -Self.clockStepNanoseconds
+    }
+
+    /// Begins a new reading when the wall clock has been set.
+    private func observeClocks() {
+        guard clocksStepped() else { return }
         startReading()
         reconcile()
     }
@@ -341,16 +341,16 @@ public final class LocationSession {
         if want, !locating {
             locating = true
             failure = nil
-            if custom != nil {
-                reportCustom()
-                let serial = stream.serial
-                ticker.start(every: Self.customPeriod) { [weak self] in
+            if case .place(let place) = source {
+                sink.report(place.fix(at: clocks.wall()))
+                let reading = stream
+                ticker.start(every: Self.placePeriod) { [weak self] in
                     guard let self else { return }
                     // A step of the wall clock begins a new reading, which
                     // reports for itself and has a ticker of its own.
                     self.observeClocks()
-                    guard self.stream.serial == serial, self.locating else { return }
-                    self.reportCustom()
+                    guard self.stream === reading, self.locating else { return }
+                    self.sink.report(place.fix(at: self.clocks.wall()))
                 }
                 return
             }
@@ -364,13 +364,11 @@ public final class LocationSession {
             sink.clear()
         }
     }
+}
 
-    /// The custom position, dated now on the wall clock. The checks a
-    /// position of iOS's passes are for the system's cache and its clock; this
-    /// one is made here, now.
-    private func reportCustom() {
-        guard let custom else { return }
-        sink.report(custom.fix(at: clocks.wall()))
+extension LocationSource {
+    fileprivate var isPlace: Bool {
+        if case .place = self { true } else { false }
     }
 }
 

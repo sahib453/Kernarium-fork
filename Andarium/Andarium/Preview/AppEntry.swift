@@ -399,10 +399,10 @@ struct AppEntry {
         case "home-haptics-off":
             model.guest?.haptics = false
         case "home-location-on":
-            model.guest?.location = true
+            model.guest?.location = .device
             model.locationAuthorization = .precise
         case "home-location-approximate", "home-location-approximate-alert":
-            model.guest?.location = true
+            model.guest?.location = .device
             model.locationAuthorization = .approximate
         case "home-location-denied", "home-location-alert":
             model.locationAuthorization = .denied
@@ -901,7 +901,7 @@ struct AppEntry {
             model.setMicrophone(true)
         case "home-location-alert", "home-location-restricted-alert", "home-location-services-off-alert",
              "home-location-ask":
-            model.setLocation(true)
+            model.chooseLocation(.device)
         case "home-location-approximate-alert":
             model.permissionPrompt = .location
         case "home-camera-alert", "home-camera-restricted-alert", "home-camera-ask":

@@ -1903,9 +1903,8 @@ final class LiveRuntime: RuntimeDriver {
     private func updateLocation() {
         guard let model else { return }
         location.update(
-            enabled: model.locationShownOn, authorization: model.locationAuthorization,
-            foreground: active && !holdsGuestStill, running: normalRun,
-            custom: model.guest?.activeCustomLocation)
+            source: model.locationSource, authorization: model.locationAuthorization,
+            foreground: active && !holdsGuestStill, running: normalRun)
     }
 
     // MARK: Bluetooth
