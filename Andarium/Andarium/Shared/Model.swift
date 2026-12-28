@@ -4012,8 +4012,9 @@ final class AppModel {
     /// iOS answered the location question, or the person changed Andarium's
     /// access, Location Services or Precise Location. A refusal takes the
     /// choice of this device back with it; access the person went to Settings
-    /// to give makes the choice they tapped. A chosen place stays through all
-    /// of it.
+    /// to give makes the choice they tapped. Whatever they come back with ends
+    /// that trip: access given later is no tap, and never puts this device's
+    /// position in the place of a chosen one.
     func locationAccessChanged(_ state: LocationAuthorization) {
         locationAuthorization = state
         switch state {
@@ -4024,8 +4025,8 @@ final class AppModel {
         case .notDetermined:
             if !locationAsking, guest?.location == .device { storeLocation(.off) }
         }
+        locationAwaitsSettings = false
         if state != .notDetermined {
-            locationAwaitsSettings = false
             locationAsking = false
             locationNoticeAccessAnswered(allows: state.allowsLocating)
         }

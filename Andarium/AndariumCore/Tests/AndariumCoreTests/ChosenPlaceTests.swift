@@ -251,6 +251,15 @@ struct ChosenPlaceTests {
         #expect(ChosenPlace(latitude: 0, longitude: 0, altitude: .nan) == nil)
     }
 
+    @Test func theLimitsOfAltitudeAndAccuracyAreInRangeAndTheNextNumbersAreNot() {
+        func altitude(_ value: Double) -> Bool { ChosenPlace(latitude: 0, longitude: 0, altitude: value) != nil }
+        #expect(altitude(-500) && altitude(9_000))
+        #expect(!altitude((-500.0).nextDown) && !altitude(9_000.0.nextUp))
+        func accuracy(_ value: Double) -> Bool { ChosenPlace(latitude: 0, longitude: 0, accuracy: value) != nil }
+        #expect(accuracy(1) && accuracy(10_000))
+        #expect(!accuracy(1.0.nextDown) && !accuracy(10_000.0.nextUp))
+    }
+
     /// The receiver gives Android an altitude only with the geoid separation,
     /// the difference of the two.
     @Test func anAltitudeIsGivenInBothTermsAndNoneInNeither() throws {
@@ -482,6 +491,47 @@ struct PlaceDraftTests {
         #expect(draft.problem(.altitude) == nil && draft.place?.altitude == 1_500)
     }
 
+    @Test(arguments: ["1,500", "1,500.5", "-1,500", "1,234,567", "1.500,5", "1\u{FF0C}500"])
+    func aCommaInTheWayIsNamedWhateverElseTheNumberHas(_ text: String) {
+        for field in [PlaceDraft.Field.altitude, .accuracy] {
+            var draft = filled("1", "2")
+            draft[field] = text
+            draft.leave(field)
+            #expect(draft.problem(field) == .comma && draft.place == nil)
+        }
+    }
+
+    @Test(arguments: ["99999", "99999,5", "high", "1,2,x", ","])
+    func whatNoCommaExplainsIsOutOfRange(_ text: String) {
+        var draft = filled("1", "2", altitude: text)
+        draft.leave(.altitude)
+        #expect(draft.problem(.altitude) == .range(-500...9_000))
+    }
+
+    @Test func theLimitsOfAFieldAreInItsRange() {
+        for (altitude, accuracy) in [("-500", "1"), ("9000", "10000")] {
+            #expect(filled("1", "2", altitude: altitude, accuracy: accuracy).place != nil)
+        }
+        for (altitude, accuracy) in [("-500.001", "1"), ("9000.001", "1"), ("0", "0.999"), ("0", "10000.001")] {
+            #expect(filled("1", "2", altitude: altitude, accuracy: accuracy).place == nil, "\(altitude) \(accuracy)")
+        }
+    }
+
+    @Test func onlyTheTextsMakeADraftDiffer() throws {
+        for opened in [PlaceDraft(nil), PlaceDraft(try #require(ChosenPlace(latitude: 1, longitude: 2)))] {
+            var draft = opened
+            for field in PlaceDraft.Field.allCases { draft.leave(field) }
+            #expect(!draft.differs(from: opened), "the person only went through the fields")
+            for field in PlaceDraft.Field.allCases {
+                let text = draft[field]
+                draft[field] = text + "7"
+                #expect(draft.differs(from: opened), "\(field)")
+                draft[field] = text
+                #expect(!draft.differs(from: opened), "\(field) is as it was")
+            }
+        }
+    }
+
     @Test func aPairInOneFieldFillsBoth() {
         for field in [PlaceDraft.Field.latitude, .longitude] {
             var draft = PlaceDraft(nil)
@@ -504,5 +554,104 @@ struct PlaceDraftTests {
         #expect(draft[.latitude] == "48.85837" && draft[.longitude] == "2.294481")
         draft.pick(latitude: 91, longitude: 0)
         #expect(draft[.latitude] == "48.85837")
+    }
+
+    @Test(arguments: [
+        (181.5, "-178.5"), (-181.5, "178.5"), (180, "180"), (-180, "-180"), (360, "0"), (362.25, "2.25"),
+        (-722.25, "-2.25"),
+        (540.5, "-179.5"),
+    ])
+    func aPointAcrossTheDateLineIsTheSamePlaceAroundTheGlobe(_ longitude: Double, _ text: String) {
+        var draft = PlaceDraft(nil)
+        draft.pick(latitude: 10, longitude: longitude)
+        #expect(draft[.latitude] == "10" && draft[.longitude] == text)
+        #expect(draft.place != nil)
+    }
+
+    @Test func aPointThatIsNoNumberIsIgnored() {
+        var draft = PlaceDraft(nil)
+        for longitude in [Double.nan, .infinity] { draft.pick(latitude: 10, longitude: longitude) }
+        #expect(!draft.differs(from: PlaceDraft(nil)))
+    }
+}
+
+/// The application's ticker, with periods a test can wait for.
+@MainActor
+@Suite(.aheadOfTheBurst)
+struct TaskLocationTickerTests {
+    private final class Count { var value = 0 }
+    private let period = Duration.milliseconds(5)
+
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(60)
+        while !condition(), ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(2)) }
+        return condition()
+    }
+
+    /// Many periods, in which a ticker that still ran would call.
+    private func manyPeriods() async { try? await Task.sleep(for: .milliseconds(100)) }
+
+    @Test func itCallsEveryPeriodAndNotAtOnce() async {
+        let ticker = TaskLocationTicker()
+        let count = Count()
+        ticker.start(every: period) { count.value += 1 }
+        #expect(count.value == 0, "the first call comes after a period")
+        #expect(await eventually { count.value >= 3 })
+        ticker.stop()
+    }
+
+    @Test func itWaitsThePeriodOut() async {
+        let ticker = TaskLocationTicker()
+        let count = Count()
+        ticker.start(every: .seconds(600)) { count.value += 1 }
+        await manyPeriods()
+        #expect(count.value == 0)
+        ticker.stop()
+    }
+
+    @Test func nothingIsCalledAfterStop() async {
+        let ticker = TaskLocationTicker()
+        let count = Count()
+        ticker.start(every: period) { count.value += 1 }
+        #expect(await eventually { count.value >= 1 })
+        ticker.stop()
+        let last = count.value
+        await manyPeriods()
+        #expect(count.value == last)
+    }
+
+    @Test func aStopInsideACallIsTheLastCall() async {
+        let ticker = TaskLocationTicker()
+        let count = Count()
+        ticker.start(every: period) {
+            count.value += 1
+            ticker.stop()
+        }
+        #expect(await eventually { count.value == 1 })
+        await manyPeriods()
+        #expect(count.value == 1)
+    }
+
+    @Test func startingAgainReplacesWhatIsCalled() async {
+        let ticker = TaskLocationTicker()
+        let (first, second) = (Count(), Count())
+        ticker.start(every: period) { first.value += 1 }
+        #expect(await eventually { first.value >= 1 })
+        ticker.start(every: period) { second.value += 1 }
+        let last = first.value
+        #expect(await eventually { second.value >= 3 })
+        #expect(first.value == last)
+        ticker.stop()
+    }
+
+    @Test func aTickerThatIsGoneCallsNoOne() async {
+        var ticker: TaskLocationTicker? = TaskLocationTicker()
+        let count = Count()
+        ticker?.start(every: period) { count.value += 1 }
+        weak let gone = ticker
+        ticker = nil
+        #expect(gone == nil, "its task does not keep it")
+        await manyPeriods()
+        #expect(count.value == 0)
     }
 }

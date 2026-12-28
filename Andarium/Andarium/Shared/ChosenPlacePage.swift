@@ -140,7 +140,7 @@ struct ChosenPlacePage: View {
             opened = draft
             showPin()
         }
-        .onChange(of: draft) { pending = draft != opened }
+        .onChange(of: draft) { pending = draft.differs(from: opened) }
         .onChange(of: focus) { before, _ in
             guard let before else { return }
             draft.leave(before)

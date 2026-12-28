@@ -491,18 +491,19 @@ struct SettingsOrderTests {
         }
     }
 
-    /// The Location switch is on Home, between runs and in a run alike: the
-    /// session's Settings has no row of it, not while Android asks for the
-    /// location either (the notice over the session has the Turn On).
-    @Test func settingsHasNoLocationRowEvenWhileAndroidAsksForTheLocation() async throws {
+    /// Location is Home's one row, so that the place can move in a run, and no
+    /// other of Home's Capabilities is here. It is the same while Android asks
+    /// for the location (the notice over the session has the Turn On).
+    @Test func settingsHasTheLocationRowAloneOfCapabilities() async throws {
         let model = model()
         model.locationReceiverChanged(true)
         #expect(model.locationBanner == .off, "Android is asking and the host does not answer")
         let labels = try await settled(of: model).map(\.label)
         #expect(labels.contains("When hot"), "Settings is drawn: \(labels)")
+        #expect(labels.filter { $0.hasPrefix("Location") } == ["Location"], "one Location row: \(labels)")
         #expect(
-            !labels.contains { $0.hasPrefix("Location") || $0 == "Capabilities" || $0.contains("asking for the location") },
-            "Settings has a Location row: \(labels)")
+            !labels.contains { $0 == "Capabilities" || $0.contains("asking for the location") },
+            "Settings has more of Capabilities than Location: \(labels)")
     }
 
     /// The side keys' row is one stop for VoiceOver: the slider, which carries

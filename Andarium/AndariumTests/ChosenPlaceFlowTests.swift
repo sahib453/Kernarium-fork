@@ -134,6 +134,29 @@ struct ChosenPlaceFlowTests {
         #expect(s.model.locationShown == .device && s.receiver.reading)
     }
 
+    /// "Ask Next Time" is an answer too: the trip to Settings is over, and
+    /// access that iOS gives later is no tap on This device.
+    @Test func askNextTimeEndsTheTripToSettingsAndLaterAccessLeavesThePlace() {
+        let s = setup(.denied, .place)
+        s.model.chooseLocation(.device)
+        s.model.openLocationSettings()
+        #expect(s.model.locationAwaitsSettings)
+        s.system.answer(.notDetermined)
+        #expect(!s.model.locationAwaitsSettings)
+        #expect(s.model.locationShown == .place && isAt(s, place))
+        for access in [LocationAuthorization.precise, .approximate] {
+            s.system.answer(access)
+            #expect(s.model.guest?.location == .place && isAt(s, place) && !s.receiver.reading, "\(access)")
+        }
+        // The same from Off: nothing turns on by itself.
+        let off = setup(.denied, .off)
+        off.model.chooseLocation(.device)
+        off.model.openLocationSettings()
+        off.system.answer(.notDetermined)
+        off.system.answer(.precise)
+        #expect(off.model.guest?.location == .off && !off.session.isLocating)
+    }
+
     @Test func aChoiceMadeSinceForgetsTheTripToSettings() {
         let s = setup(.denied, .place)
         s.model.chooseLocation(.device)

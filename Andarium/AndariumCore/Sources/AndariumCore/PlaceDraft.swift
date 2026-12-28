@@ -47,6 +47,12 @@ public struct PlaceDraft: Equatable, Sendable {
         set { texts[field] = newValue }
     }
 
+    /// Whether a field holds other text than `other`'s. Having been in a field
+    /// is no difference.
+    public func differs(from other: PlaceDraft) -> Bool {
+        Field.allCases.contains { self[$0] != other[$0] }
+    }
+
     /// The place the fields give; nil until every one is right.
     public var place: ChosenPlace? {
         guard let latitude = value(.latitude), let longitude = value(.longitude), problemNow(.altitude) == nil,
@@ -82,10 +88,13 @@ public struct PlaceDraft: Equatable, Sendable {
         return true
     }
 
-    /// A point of the map, to a millionth of a degree: a finger is no finer.
+    /// A point of the map, to a millionth of a degree: a finger is no finer. A
+    /// map that was moved across the date line goes on counting, so a longitude
+    /// past 180 degrees is the one a turn of the globe away.
     public mutating func pick(latitude: Double, longitude: Double) {
         func rounded(_ value: Double) -> Double { (value * 1e6).rounded() / 1e6 }
-        guard let point = ChosenPlace(latitude: rounded(latitude), longitude: rounded(longitude)) else { return }
+        let turned = ChosenPlace.longitudeRange.contains(longitude) ? longitude : longitude.remainder(dividingBy: 360)
+        guard let point = ChosenPlace(latitude: rounded(latitude), longitude: rounded(turned)) else { return }
         self[.latitude] = PlaceText.text(for: point.latitude)
         self[.longitude] = PlaceText.text(for: point.longitude)
     }
@@ -100,7 +109,13 @@ public struct PlaceDraft: Equatable, Sendable {
     private func problemNow(_ field: Field) -> Problem? {
         if field.mayBeEmpty, isEmpty(field) { return nil }
         if value(field) != nil { return nil }
-        let couldBeEither = field.mayBeEmpty && PlaceText.degrees(from: self[field]) != nil && self[field].contains(",")
-        return couldBeEither && PlaceText.meters(from: self[field]) == nil ? .comma : .range(field.range)
+        return field.mayBeEmpty && commasAreInTheWay(field) ? .comma : .range(field.range)
+    }
+
+    /// `field` is no number as it stands, and is one without its commas:
+    /// "1,500", "1,500.5".
+    private func commasAreInTheWay(_ field: Field) -> Bool {
+        let bare = self[field].filter { !",\u{FF0C}\u{060C}".contains($0) }
+        return bare != self[field] && PlaceText.meters(from: self[field]) == nil && PlaceText.meters(from: bare) != nil
     }
 }

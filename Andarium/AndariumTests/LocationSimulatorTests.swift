@@ -38,7 +38,7 @@ struct HostLocationSimulatorTests {
         let session = LocationSession(updates: host, sink: receiver)
 
         // Nothing is read until the guest's receiver powers up.
-        session.update(enabled: true, authorization: access.state, foreground: true, running: true)
+        session.update(source: .device, authorization: access.state, foreground: true, running: true)
         try await Task.sleep(for: .seconds(2))
         #expect(receiver.reports.isEmpty)
 

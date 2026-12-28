@@ -200,7 +200,7 @@ struct SessionDiagnosticsTests {
         let text = entries.dropFirst().map { String(decoding: $0.data, as: UTF8.self) }
         #expect(text[0].contains("end guest-panic") && text[0].contains("Not locking \"<container>/"))
         #expect(text[1].contains("state running") && text[1].contains("available 3221225472"))
-        #expect(text[2].contains("location switch: off"))
+        #expect(text[2].contains("location: off"))
         #expect(
             text[3] == "Memory capabilities: Increased Memory Limit not applicable, "
                 + "Extended Virtual Addressing not applicable\n")
