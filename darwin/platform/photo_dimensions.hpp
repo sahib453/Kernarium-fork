@@ -75,6 +75,11 @@ struct PresentedMounting {
 };
 [[nodiscard]] PresentedMounting presentedMountingOf(CameraPosition position, double portraitAngle) noexcept;
 
+// The portrait angle assumed for a camera where the system is older than the call that states it (iOS 27.0): 90, as the
+// back cameras and the earlier front cameras are mounted. None for a front camera whose formats list dynamic aspect
+// ratios (a square sensor): it is mounted otherwise, and only the platform knows how.
+[[nodiscard]] std::optional<double> assumedPortraitAngle(CameraPosition position, bool listsAspectRatios) noexcept;
+
 // A metering or focus region from a picture that is another picture turned clockwise by `turn` (0, 90, 180 or 270),
 // as the same area of that other picture. Both are in fractions of their own sides, with the origin at the top left, so a
 // quarter turn swaps the region's width and height. The guest's regions refer to the picture it is given, which the host

@@ -157,6 +157,12 @@ PresentedMounting presentedMountingOf(CameraPosition position, double portraitAn
     return {frontCameraOrientation, 0, false, own == 90 ? 180u : 0u};
 }
 
+std::optional<double> assumedPortraitAngle(CameraPosition position, bool listsAspectRatios) noexcept
+{
+    if (position == CameraPosition::front && listsAspectRatios) return std::nullopt;
+    return 90.0;
+}
+
 CameraRegion regionBeforeTurn(const CameraRegion& region, std::uint32_t turn) noexcept
 {
     CameraRegion before = region;

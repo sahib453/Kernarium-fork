@@ -2326,6 +2326,23 @@ void aCameraStatesThePlatformsMountingAndAFrontCameraStates270()
     }
 }
 
+// Below iOS 27.0 no call states the angle and 90 is assumed: a back camera states 90 and a front one 270 with its half
+// turn, as where the platform states 90. Nothing is assumed of a front camera with a square sensor.
+void aCameraWhoseSystemStatesNoAngleIsAssumedAtNinety()
+{
+    for (const bool ratios : {false, true}) {
+        const auto back = assumedPortraitAngle(CameraPosition::back, ratios);
+        require(back && presentedMountingOf(CameraPosition::back, *back) == PresentedMounting({90, 0, false, 0}), "a back camera states 90");
+        const auto external = assumedPortraitAngle(CameraPosition::external, ratios);
+        require(external && presentedMountingOf(CameraPosition::external, *external) == PresentedMounting({90, 0, false, 0}),
+                "an external camera states 90");
+    }
+    const auto front = assumedPortraitAngle(CameraPosition::front, false);
+    require(front && presentedMountingOf(CameraPosition::front, *front) == PresentedMounting({270, 0, false, 180}),
+            "a front camera states 270 and is turned 180");
+    require(!assumedPortraitAngle(CameraPosition::front, true), "nothing is assumed of a front camera with a square sensor");
+}
+
 // A front camera whose coordinator states portrait 0 or 180 is mounted with its sensor's top at the device's top, where an
 // earlier front camera's is at the side (90). It is presented as one of those first: the platform turns the video connection
 // by the difference, so that the buffers are upright where the earlier cameras' are, and the host then turns every picture by
@@ -3100,6 +3117,7 @@ int main()
     theFrontStillLimitOnTheSecondRealFrontTable();
     everyGeneratedFrontTableKeepsNothingAboveTheLimit();
     aCameraStatesThePlatformsMountingAndAFrontCameraStates270();
+    aCameraWhoseSystemStatesNoAngleIsAssumedAtNinety();
     aFrontCameraStates270AndIsTurnedHalfAroundUnlessItAlreadyIs();
     aRegionIsMappedBackThroughATurnOfThePicture();
     aRegionIsMappedBackThroughTheConnectionAndTheHalfTurnTogether();

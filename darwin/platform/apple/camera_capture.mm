@@ -455,6 +455,19 @@ void logFormatTables(const std::vector<Entry>& entries)
     }
 }
 
+#if TARGET_OS_IOS
+// Whether the rotation coordinator lacks its fixed angles because the system is older than the call (iOS 27.0). An iPad
+// app on a Mac or on a Vision Pro lacks them on every release.
+bool anglesAreNewerThanTheSystem()
+{
+    if (@available(iOS 27.0, *)) return false;
+    NSProcessInfo* process = NSProcessInfo.processInfo;
+    if (process.isiOSAppOnMac) return false;
+    if (@available(iOS 26.1, *)) return !process.isiOSAppOnVision;
+    return true;
+}
+#endif
+
 std::vector<Entry> discover()
 {
     NSMutableArray<AVCaptureDeviceType>* types =
@@ -535,14 +548,20 @@ std::vector<Entry> discover()
         entry.discovered.deviceType = deviceTypeOf(type);
         // The platform states each camera's mounting, which is what the guest is told (presentedMountingOf); the
         // connections present the pictures in it (keepSensorOrientation). Its fixed angle for each interface
-        // orientation is noted for the record. Where the coordinator does not take the call (an iPad app on a Mac or on a
-        // Vision Pro: it is unavailable there and raises), the camera keeps the mounting its sensor states, as a Mac's own
-        // do.
+        // orientation is noted for the record. Where the coordinator does not take the call, an iPhone or an iPad below
+        // iOS 27.0 is given the angle such cameras have (assumedPortraitAngle), and the record notes no angles; an iPad
+        // app on a Mac or on a Vision Pro keeps the mounting its sensor states, as a Mac's own cameras do.
+        std::optional<double> portraitAngle;
         AVCaptureDeviceRotationCoordinator* rotation = [[AVCaptureDeviceRotationCoordinator alloc] initWithDevice:device previewLayer:nil];
         if (const auto angles = apple::rotationAnglesOf(rotation, {AVCaptureVideoOrientationPortrait, AVCaptureVideoOrientationPortraitUpsideDown,
                                                                      AVCaptureVideoOrientationLandscapeRight, AVCaptureVideoOrientationLandscapeLeft})) {
             for (std::size_t index = 0; index < angles->size(); ++index) entry.discovered.coordinatorAngles[index] = angleNumber((*angles)[index]);
-            entry.mounting = presentedMountingOf(info.position, (*angles)[0]);
+            portraitAngle = (*angles)[0];
+        } else if (anglesAreNewerThanTheSystem()) {
+            portraitAngle = assumedPortraitAngle(info.position, dynamicRatios);
+        }
+        if (portraitAngle) {
+            entry.mounting = presentedMountingOf(info.position, *portraitAngle);
             info.sensorOrientation = entry.mounting.stated;
             info.presentationTurn = entry.mounting.presentationTurn;
         }

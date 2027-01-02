@@ -86,8 +86,9 @@ Simulator, and `camera_authorization.hpp` handles system permission.
   never prompts; an Objective-C exception returns no cameras and logs one line.
   Camera ordering is stable; iOS 27.1 foldable device types are gated by
   availability; front cameras publish no flash. On iOS `sensorOrientation` is
-  the portrait mounting angle (0 on macOS and Vision Pro) and frames/stills
-  deliver unmirrored in that orientation. Built-in front cameras are presented
+  the portrait mounting angle (0 on macOS and Vision Pro; below iOS 27.0, which
+  does not state it, 90 is assumed, and a square front sensor stays at 0), and
+  frames/stills deliver unmirrored in that orientation. Built-in front cameras are presented
   at 270° (turning frames half around and encoding stills via
   `apple/turned_still.hpp` in sRGB hardware JPEG, refusing unturnable or Bayer
   stills, and mapping 3A regions back); square dynamic-aspect formats are pinned
